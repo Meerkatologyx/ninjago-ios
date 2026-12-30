@@ -6,6 +6,10 @@ An unofficial offline adaptation for iOS 15 and later. The build reads a local c
 
 Use landscape orientation. Hold left or right to run. Tap jump again in midair for a double jump. Move against a wall while airborne to climb it. Hold attack to swing a sword. Element pickups change the active ninja and give ranged attacks. Collect all four elements to reveal the golden bell. Ten ordinary pickups turn the player into Sensei Wu temporarily.
 
+Each stage opens with a four-second camera fly-in and its own sound cue. Tap anywhere during the fly-in to speed it up. On a new save the tutorial waits for movement, jump and attack before enemies spawn. Tap its skip button to play immediately.
+
+Use **Animations** on the stage menu to see ten additional clips. Switch moves with the arrows, tap the name to cycle through characters, or pause in the top right. The viewer is new. The original triggers for these clips are unknown.
+
 Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level points on damage, lives or speed. In a browser, arrow keys move, Space jumps, X attacks and Escape pauses.
 
 | Arena | Bronze | Silver | Gold |
@@ -21,7 +25,7 @@ Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level point
 
 The converter reads the six arenas, platform collisions, spawn coordinates, enemy sequences and timing, character meshes and skeletons, animation tracks, texture atlases, music, effects, level names and medal thresholds from the local Unity 4 release. The runtime uses Three.js and a local WKWebView. No server or network connection is required to play the packaged app.
 
-Movement, enemy behavior, damage, elemental effects, camera, lighting, menus and progress storage are new implementations. Timing and appearance differ from the 2013 release. The original Unity executable and managed assemblies do not run. Old save imports, account services, remote leaderboards and the original intro sequences are not implemented. Progress is local to the installation.
+The camera uses the stored starting positions, rotations and arc heights. The renderer plays recovered animation tracks for stage scenery and characters, including rolls, landings, transformations and boss attacks. The tutorial, combat, camera interpolation, elemental effects, lighting, menus and progress storage are new implementations. Timing and appearance differ from the 2013 release. The original Unity executable and managed assemblies do not run. Old save imports, account services and remote leaderboards are not implemented. No separate opening movie was found in this IPA. Progress is local to the installation.
 
 ## Local build
 

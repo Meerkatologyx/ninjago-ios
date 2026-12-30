@@ -43,7 +43,7 @@ else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
 info=dict(CFBundleIdentifier='org.meerkatologyx.finalbattle',CFBundlePackageType='APPL',
           CFBundleName='FinalBattle',CFBundleExecutable='FinalBattle',CFBundleDisplayName='Ninjago',
-          CFBundleVersion='2',CFBundleShortVersionString='1.0.1',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleVersion='3',CFBundleShortVersionString='1.0.2',CFBundleInfoDictionaryVersion='6.0',
           CFBundleDevelopmentRegion='en',CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,
           MinimumOSVersion='15.0',UIDeviceFamily=[1,2],UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=orient,UIRequiresFullScreen=True,UILaunchScreen={},
@@ -67,6 +67,7 @@ images.update(x+'profileHUD' for x in ['greenLloydi','goldenLloyd','senseiWu','j
 images.update(e+'_'+state for e in ('earth','lightning','fire','ice') for state in ('active','inactive'))
 images.update('''left right attack jump goldenBell characterHUDPanel characterNameBGslice characterHUDswirl
 holsterBG scrollBarFull scrollOn scrollOff xpBar xpBarHoleFill earthLogo fireLogo iceLogo lightningLogo'''.split())
+images.update('sparklesAtlas newMedalAtlas upgradePip fullUpgradeBar iOs_attack iOs_jump iOs_left iOs_right skipIcon'.split())
 images.update('digit'+str(d) for d in range(10))
 images.update('name'+k for k in ('GRASS','FIRE','EARTH','LIGHTNING','ICE','SENSEI','GOLD'))
 images.update('level'+str(i+1) for i in range(6))
@@ -76,7 +77,12 @@ pickup_golden_bell pickup_ice_blade pickup_lightning_blade pickup_scroll pl_die 
 pl_jump_extended pl_take_hit special_char_end take_hit_01'''.split())
 sounds.update('enemy_die_0'+str(i+1) for i in range(8))
 sounds.update(x+'_attack' for x in ('jay','kai','cole','zane','lloyd','gold','senseiwu'))
-resources={'Three-LICENSE.txt','three.min.js','textures.js','actors.js','index.html','style.css',
+sounds.update('''intro_monastery intro_desert intro_ice intro_cave_with_drill intro_forest intro_temple
+pl_roll pl_land pl_footstep_01 pl_footstep_02 pl_footstep_03 pl_footstep_04 pl_jump_02 pl_jump_03
+enemy_die_09 enemy_die_10 element_pickup_spawn_short force_field gui_back message_popup'''.split())
+sounds.update('enemy_attack_0'+str(i) for i in range(2,10))
+sounds.update(prefix+str(i) for prefix in ['garmadon_take_hit_0','take_hit_0'] for i in range(2,5))
+resources={'sheets.js','motion.js','Three-LICENSE.txt','three.min.js','textures.js','actors.js','index.html','style.css',
            'ui.js','game.js','render.js','Ninjago_Battle_01.mp3','Ninjago_Theme_02.mp3'}
 resources.update('stage'+str(i)+'.js' for i in range(6))
 resources.update(i+'.png' for i in images)

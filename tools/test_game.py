@@ -5,6 +5,7 @@ import tempfile
 import threading
 import zipfile
 from pathlib import Path
+from time import monotonic
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
@@ -26,11 +27,25 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     page.on('response',lambda r:errors.append(r.url) if r.status>=400 else None)
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     page.goto(f'http://127.0.0.1:{http.server_port}/index.html')
+    def wait(expr):
+        limit=monotonic()+30
+        while not page.evaluate(expr):
+            assert monotonic()<limit,(expr,errors)
+            page.wait_for_timeout(50)
     def press(action):
+        print('Testing',action,flush=True)
         page.locator('[data-action="'+action+'"]').last.tap()
     def check(expr):
         assert page.evaluate(expr), (expr,errors)
     check('mode==="title" && !!document.querySelector("#intro")')
+    press('menu')
+    press('clips')
+    check('mode==="gallery" && galleryClips.length===10')
+    press('clipNext')
+    press('clipCast')
+    press('clipPause')
+    check('!gallery.playing && gallery.index===1 && gallery.cast===1')
+    press('clipPrev')
     press('menu')
     press('next')
     press('locked')
@@ -38,26 +53,37 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     press('back')
     press('prev')
     press('play')
+    wait("run.started")
+    page.evaluate("if(mode==='intro')action('fast')")
+    wait("mode==='play' && run.p.ground")
     check('''Array.from(document.querySelectorAll('[data-key]')).length===4 &&
         Array.from(document.querySelectorAll('[data-key]')).every(b=>
          b.firstChild.getAttribute('src')===b.dataset.key+'.png' && Number(getComputedStyle(b).opacity)<0.5)''')
     check('document.querySelectorAll(".hearts img").length===run.p.hp')
+    check('run.lesson===1')
+    page.locator('[data-key=right]').tap()
+    check('run.lesson===2')
     page.locator('[data-key=jump]').tap()
-    page.wait_for_function('run.p.y>8')
+    wait('run.p.y>8')
     page.locator('[data-key=attack]').tap()
-    page.wait_for_function('run.p.combo>0')
+    wait('run.p.combo>0')
+    check('save.learned && !run.lesson')
     press('pause')
     check('mode==="pause"')
     press('resume')
     check('mode==="play"')
     # Advance the same fixed-step simulation synchronously for deterministic checks.
     check("""() => {
-        start();
+        start(false);
         for(let i=0;i<60*25 && mode==='play';i++) tick(1/60);
         return mode==='results'&&run.p.hp===0;
     }""")
     press('play')
+    wait("run.started")
+    page.evaluate("if(mode==='intro')action('fast')")
+    wait("mode==='play' && run.p.ground")
     check("""() => {
+        start(false);
         for(let i=0;i<5;i++){
             spawnEnemy();
             let enemy=run.enemies.pop();
@@ -65,12 +91,15 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
             run.enemies.push(enemy);
             strike(run.p);tick(1/60);
         }
-        return run.kills===5&&unlocked(1)&&!unlocked(2);
+        return run.effects.some(e=>e.part)&&run.kills===5&&unlocked(1)&&!unlocked(2);
     }""")
     check("""() => {
         for(let k of elements){
             let i=run.items.findIndex(b=>b.kind===k);
             collect(run.items.splice(i,1)[0]);view(0.1);
+            if(run.p.figure.motion!=='spin')return false;
+            strike(run.p);tick(1/60);view(.05);
+            if(!run.shots.some(b=>b.kind===k))return false;
             if(run.p.kind!==k || !document.querySelector('#panel .name').src.endsWith('name'+k+'.png') ||
                !document.querySelector('#powers .'+k).src.endsWith(k.toLowerCase()+'_active.png'))return false;
         }
@@ -78,7 +107,7 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         collect(run.items.pop());view(.1);
         if(run.p.kind!=='GOLD')return false;
         run.scroll=9;collect(run.items.pop());view(.1);
-        return run.p.kind==='SENSEI'&&run.scroll===0;
+        return run.p.kind==='SENSEI'&&run.scroll===0&&!!run.shield&&run.special===15;
     }""")
     press('pause')
     press('end')
@@ -91,11 +120,18 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     for j in range(6):
         page.evaluate("""j=>{
           selected=j;start();
+          if(!stageTracks.length)throw Error('Missing stage animation');
+          run.started=true;
+          introView(.1);
+          const startPos=camera.position.clone();
+          introView(2.5);
+          if(camera.position.distanceTo(startPos)<.1)throw Error('Camera did not move');
+          introView(1.4);
           run.p.inv=100;
           for(let i=0;i<240;i++)tick(1/60);
           view(.1);
         }""",j)
-        page.wait_for_function('Array.from(textureCache.values()).every(t=>t.image&&t.image.width>0)')
+        wait('Array.from(textureCache.values()).every(t=>t.image&&t.image.width>0)')
         check('mode==="play"&&run.p.ground&&run.enemies.length>0&&renderer.info.render.triangles>100')
         page.screenshot(path=f'build/arena-{j+1}.jpg')
         print('Arena',j+1,'OK')

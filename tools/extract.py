@@ -110,7 +110,7 @@ levels=[dict(name=x.get('value').title(),targets=[int(c.get('value')) for c in x
         for x in ET.fromstring(texts['LevelData'])[0]]
 # controls_MOVE and controls_ATTACKJUMP reference the round glyphs.
 # The iOs_ textures belong to the animated help tabs.
-for i in [27,31,41,47,50,57,77,73]:
+for i in [27,31,41,47,48,50,57,60,72,74,77,73]:
     a=read(S,i)
     im=a.image
     if i==77:im=im.crop(im.getbbox())
@@ -153,7 +153,7 @@ for x in objects(S,'AudioClip'):
     raw=x.get_raw_data()
     size=int.from_bytes(raw[:4],'little')
     name=raw[4:4+size].decode()
-    if not re.fullmatch(r'\w+',name) or name.startswith('intro_'):continue
+    if not re.fullmatch(r'\w+',name):continue
     data=raw[4+((size+3)//4)*4:]
     length=int.from_bytes(data[16:20],'little')
     if data[20:24]==b'RIFF':
@@ -175,6 +175,70 @@ def world(f,i):
     if t.m_Father.m_PathID:m=world(*key(t.m_Father))@m
     return m
 
+# Each stage stores a world-space camera start and a LevelController sound cue.
+# Keep animated transforms separate from the static mesh batches.
+def stage_motion(f):
+    tracks={}
+    for ref in objects(f,'Animation'):
+        anim=ref.read()
+        if not anim.m_PlayAutomatically:continue
+        owner=get(get(anim.m_GameObject).m_Component[0][1])
+        for a in anim.m_Animations:
+            if not a.m_PathID:continue
+            clip=get(a)
+            if clip.m_WrapMode!=2:continue
+            for field,curves in [('q',clip.m_RotationCurves),('p',clip.m_PositionCurves),
+                                 ('s',clip.m_ScaleCurves),('material',clip.m_FloatCurves)]:
+                for curve in curves:
+                    prop=field
+                    if field=='material':
+                        prop={'_MainTex.offset.x':'u','_MainTex.offset.y':'v','_TintColor.a':'alpha'}.get(curve.attribute)
+                        if not prop:continue
+                    t=owner
+                    for part in filter(None,curve.path.split('/')):
+                        t=next((get(child) for child in t.m_Children if label(get(child))==part),None)
+                        if t is None:break
+                    if t is None:continue
+                    frames=curve.curve.m_Curve
+                    if not frames:continue
+                    keys=[]
+                    for v in frames:
+                        value=vec(v.value) if field!='material' else [v.value]
+                        if field=='q' and keys and np.dot(keys[-1][1:],value)<0:
+                            value=[-n for n in value]
+                        keys.append([round(v.time,6),*value])
+                    i=t.object_reader.path_id
+                    tracks.setdefault(i,{})[prop]=keys
+    nodes={}
+    def register(i):
+        if not i or i in nodes:return
+        t=read(f,i)
+        parent=t.m_Father.m_PathID
+        register(parent)
+        nodes[i]=dict(id=i,parent=parent,name=label(t),p=vec(t.m_LocalPosition),
+                      q=vec(t.m_LocalRotation),s=vec(t.m_LocalScale),tracks=tracks.get(i,{}))
+    for i in tracks:register(i)
+    return tracks,list(nodes.values())
+
+# Arrange original UI animation frames in playback order for a CSS sprite sheet.
+sheets={}
+for asset,cols,clip_id in [(29,8,202),(36,8,208),(67,6,204),(52,4,203)]:
+    atlas=read(S,asset)
+    src_image=atlas.image
+    rows=sorted(texts[atlas.m_Name].splitlines())
+    for number,row in enumerate(rows):
+        _,_,x,y,w,h=row.split()
+        x,y,w,h=map(int,(x,y,w,h))
+        if number==0:
+            sheet=Image.new('RGBA',(w*cols,h*((len(rows)+cols-1)//cols)))
+        sheet.paste(src_image.crop((x,y,x+w,y+h)),(number%cols*w,number//cols*h))
+    sheet.save(out/(atlas.m_Name+'.png'))
+    duration=read(S,clip_id).m_FloatCurves[0].curve.m_Curve[-1].time
+    sheets[atlas.m_Name]=dict(cols=cols,count=len(rows),duration=round(duration,5))
+write('sheets',sheets)
+for tag,f,i in [('bolt',S,35),('flame',R,53),('smoke',S,25),('trail',S,28),('flash',S,45)]:
+    tex[tag]=tex[texture(f,i)]
+
 for j in range(6):
     f='level'+str(j)
     stage=collections.defaultdict(list)
@@ -183,6 +247,10 @@ for j in range(6):
     stage['fall'],count=struct.unpack_from('<fI',raw,24)
     stage['wave']=struct.unpack_from('<'+'I'*count,raw,32)
     stage['rate']=struct.unpack_from('<4f',raw,32+4*count)
+    hump,length=struct.unpack_from('<fI',raw,52+4*count)
+    sound=raw[60+4*count:60+4*count+length].decode()
+    assert sound.startswith('intro_') and (out/(sound+'.wav')).exists()
+    tracks,stage['nodes']=stage_motion(f)
     groups=collections.defaultdict(list)
     lm=next(texture(shared(j+1),x.path_id) for x in objects(shared(j+1),'Texture2D') if x.read().m_Name=='LightmapFar-0')
     for tr in objects(f,'Transform'):
@@ -191,6 +259,8 @@ for j in range(6):
         n=g.m_Name
         if not g.m_IsActive:continue
         m=world(f,tr.path_id)
+        if n=='CamIntroStartPos':
+            stage['intro']=dict(p=m[:3,3].tolist(),q=vec(t.m_LocalRotation),hump=hump,sound=sound)
         if n in ['EnemySpawner','PlayerRespawn','ElementSpawner','BellSpawner']:
             stage[n].append(m[:2,3].round(3).tolist())
         comp=components(t)
@@ -206,11 +276,14 @@ for j in range(6):
         if not mr or not mr.m_Enabled or 'MeshFilter' not in comp:continue
         ref=comp['MeshFilter'].m_Mesh
         if not ref.m_PathID or ref.m_PathID>10000:continue
+        anchor=tr.path_id
+        while anchor and anchor not in tracks:
+            anchor=read(f,anchor).m_Father.m_PathID
         subs=mr.m_SubsetIndices
         for sub,mp in enumerate(mr.m_Materials):
             if not mp.m_PathID:continue
             mn=get(mp).m_Name
-            if mn.startswith(('projectile','ring','ScreenBorder','waterDrips','InvisWalls','ReflectionMaterial')):continue
+            if mn.startswith(('projectile','ring','ScreenBorder','InvisWalls','ReflectionMaterial')):continue
             mat=material(mp)
             if not mat[1]:continue
             h,faces=geom(*key(ref))
@@ -221,17 +294,20 @@ for j in range(6):
             if not len(sel):continue
             v=np.asarray(h.m_Vertices)[sel]
             if not subs:v=v@m[:3,:3].T+m[:3,3]
+            if anchor:
+                base=world(f,anchor)
+                v=(v-base[:3,3])@np.linalg.inv(base[:3,:3]).T
             uv=np.asarray(h.m_UV0)[sel]
             lit=mr.m_LightmapIndex==0 and bool(h.m_UV1)
             uv2=np.asarray(h.m_UV1)[sel] if lit else uv
             if lit and not subs:
                 scale=vec(mr.m_LightmapTilingOffset)
                 uv2=uv2*scale[:2]+scale[2:]
-            groups[(mn,mat[1],tuple(mat[2]),lit)].append((np.c_[v,uv,uv2],tri))
-    for (name,url,uv,lit),batches in groups.items():
+            groups[(mn,mat[1],tuple(mat[2]),lit,anchor)].append((np.c_[v,uv,uv2],tri))
+    for (name,url,uv,lit,anchor),batches in groups.items():
         offsets=np.cumsum([0]+[len(x[0]) for x in batches])
         ix=np.concatenate([a[1]+off for a,off in zip(batches,offsets)])
-        stage['draw'].append(dict(name=name,tex=url,uv=uv,lm=lm if lit else None,
+        stage['draw'].append(dict(anchor=anchor,name=name,tex=url,uv=uv,lm=lm if lit else None,
                                   v=encode(np.concatenate([x[0] for x in batches])),ix=encode(ix,'<I')))
     print('Arena',j+1,'has',len(stage['floors']),'floors and',len(stage['wave']),'enemy entries')
     write('stage'+str(j),stage)

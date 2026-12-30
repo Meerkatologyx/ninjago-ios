@@ -98,3 +98,38 @@ h1,h2,p{margin:0}h1,h2{font-size:5.3vh;text-transform:uppercase;letter-spacing:-
 @media (orientation:portrait){
  body::after{content:"Rotate your device to play";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#15130855,#100e08db),url(lvlSelectBackdrop.png) center/cover;color:white;font-size:5.8vw;z-index:9}
 }
+#fly{position:fixed;inset:0;width:100%;height:100%;background:none;transform:none}
+#fly span{position:absolute;bottom:max(4vh,env(safe-area-inset-bottom));right:var(--edge);padding:2vh 3vh;border-radius:1.3vh;background:#08090a82}
+#fly img{height:4.5vh}
+#fly.fast span{background:#446e06dd}
+.gallery{position:absolute;inset:0;display:flex;justify-content:center;background:linear-gradient(#130e0bc9,transparent 27%,transparent 73%,#130e0bab)}
+.gallery .footer{gap:2vh}
+.gallery .btn{min-width:32vh}
+.clipTitle{margin-top:4vh;text-align:center}
+.clipTitle small{display:block;font-size:2.6vh;color:var(--gold);letter-spacing:.12em;margin-bottom:1vh}
+.sheet{position:absolute;display:block;pointer-events:none;inset:0;background-repeat:no-repeat}
+.sparklesAtlas{top:5.2em;left:5.9em;width:10.2em;height:10.2em;mix-blend-mode:screen}
+#earned{position:absolute;top:36vh;width:18vh;height:18vh;left:calc(50% - 9vh);animation:award 1.7s ease both}
+#earned img{width:100%;height:100%}
+.newMedalAtlas{inset:-55%;mix-blend-mode:screen}
+.stat span:nth-child(2){position:relative}
+.stat b{position:relative}
+.upgradePip{inset:-8%;transform:skewX(18deg)}
+.fullUpgradeBar{inset:0}
+#lesson{position:fixed;left:50%;top:30vh;transform:translateX(-50%);display:flex;align-items:center;background:#10130cef;color:#fff;border-radius:1.6vh;box-shadow:0 .8vh 2vh #0005;gap:2vh;padding:1vh 2vh;animation:slideUp .25s ease-out}
+#lesson img{height:10vh}
+#lesson strong{font-size:4.4vh;text-transform:uppercase}
+#lesson button{width:10vh;height:10vh}
+#lesson button img{height:4vh}
+#lesson span{display:flex;animation:hop .9s ease-in-out infinite alternate}
+#intro>img{animation:arrive .54s ease-out both}
+#intro .introRail{animation:slideUp .35s .28s ease-out both}
+#card,.overlay .panel{animation:arrive .22s ease-out}
+#hud #panel,#hud #powers,#hud .pad{animation:appear .24s ease-out}
+#hud.hasBell #powers img:not(.wheel):not(.scroll){animation:hop .4s ease-in-out infinite alternate}
+@keyframes hop{to{transform:translateY(-.55vh) scale(1.045);filter:brightness(1.18)}}
+@keyframes slideUp{from{margin-top:5vh;opacity:0}to{margin-top:0;opacity:1}}
+@keyframes arrive{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+@keyframes award{0%{transform:scale(.2);opacity:0}20%{transform:scale(1.15);opacity:1}40%,76%{transform:scale(1);opacity:1}100%{transform:translateY(-12vh) scale(.5);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}

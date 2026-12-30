@@ -35,6 +35,6 @@ with zipfile.ZipFile(path) as ipa:
     assert all(any(l.endswith('/'+name) for l in libs) for name in ['UIKit','WebKit','Foundation'])
     assert not any(n.endswith(('.dll','.assets','.ipa','.mobileprovision')) or 'iTunesMetadata' in n for n in names)
     web=base+'www/'
-    for asset in ['index.html','game.js','style.css','ui.js','render.js','textures.js','actors.js','three.min.js']+['stage%d.js'%i for i in range(6)]:
+    for asset in ['index.html','motion.js','sheets.js','game.js','style.css','ui.js','render.js','textures.js','actors.js','three.min.js']+['stage%d.js'%i for i in range(6)]:
         assert len(ipa.read(web+asset))>0
     print(path.name,info['CFBundleIdentifier'],'ARM64 iOS 15+',len(names),'entries, no provisioning profile')

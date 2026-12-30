@@ -22,8 +22,8 @@ function unpack(data,Type=Float32Array){
   return new Type(b.buffer);
 }
 const textureCache=new Map(),shapeCache={},paintCache={},loader=new T.TextureLoader();
-function texture(id,uv=[1,1,0,0],light=false){
-  let key=id+'_'+uv;
+function texture(id,uv=[1,1,0,0],light=false,instance=0){
+  let key=id+'_'+uv+'_'+instance;
   if(!textureCache.has(key)){
     const a=loader.load(textures[id]);
     if(!light)a.colorSpace=T.SRGBColorSpace;
@@ -38,22 +38,25 @@ function texture(id,uv=[1,1,0,0],light=false){
 let environment;
 function stageView(j){
   if(environment){
-    for(const o of environment.children){o.geometry.dispose();o.material.dispose()}
+    environment.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
     world.remove(environment);
     for(const t of textureCache.values())t.dispose();
     textureCache.clear();
+    for(const m of Object.values(shotMaterials))m.dispose();
+    shotMaterials={};
     for(const key in paintCache){paintCache[key].dispose();delete paintCache[key]}
   }
   environment=new T.Group();
   world.add(environment);
   scene.background=new T.Color([0xf1ac6b,0xffcca4,0x89bad8,0x201622,0x92b38d,0xe89048][j]);
-  for(const b of window['stage'+j].draw){
+  const stage=window['stage'+j],nodes=makeStageRig(stage);
+  for(const b of stage.draw){
     const g=new T.BufferGeometry(),data=new T.InterleavedBuffer(unpack(b.v),7);
     g.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0));
     g.setAttribute('uv',new T.InterleavedBufferAttribute(data,2,3));
     g.setAttribute('uv1',new T.InterleavedBufferAttribute(data,2,5));
     g.setIndex(new T.BufferAttribute(unpack(b.ix,Uint32Array),1));
-    const m=new T.MeshBasicMaterial({map:texture(b.tex,b.uv),side:T.DoubleSide,alphaTest:.25});
+    const m=new T.MeshBasicMaterial({map:texture(b.tex,b.uv,false,b.anchor),side:T.DoubleSide,alphaTest:.25});
     if(b.lm){
       m.lightMap=texture(b.lm,undefined,true);
       m.lightMap.channel=1;
@@ -64,7 +67,7 @@ function stageView(j){
       if(/shaft|flame/i.test(b.name))m.blending=T.AdditiveBlending;
     }
     const object=new T.Mesh(g,m);object.name=b.name;
-    environment.add(object);
+    nodes.get(b.anchor).add(object);
   }
 }
 function shape(key){
@@ -136,6 +139,9 @@ class Figure{
   remove(){
     this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);
     this.skeletons.forEach(s=>s.dispose());
+    if(this.ribbon){
+      world.remove(this.ribbon);this.ribbon.geometry.dispose();this.ribbon.material.dispose();
+    }
     world.remove(this.root);
   }
 }

@@ -6,7 +6,7 @@ const button=(action,text,icon='',cls='btn',disabled=false)=>'<button aria-label
 const icon=(name,label,src)=>button(name,label,src,'icon');
 const xpBar=()=>'<div class="bar"><div style="width:'+100*progress().xp/progress().next+'%"></div></div>';
 function choose(){
-  mode='menu';clearRun();
+  closeGallery();mode='menu';clearRun();
   let stage=actors.levels[selected],open=unlocked(selected),m=medal(selected);
   const medals=['bronzeIcon','silverIcon','goldMedal'].map((name,j)=>'<span>'+imageTag(name,m>j?'':'dim')+stage.targets[j]+'</span>').join('');
   ui.innerHTML='<main id="menu">'+imageTag('ninjagoTitle','title')+
@@ -18,14 +18,14 @@ function choose(){
     '<button class="nav" data-action="next" aria-label="Next stage">'+imageTag('arrowIcon')+'</button></div>'+
     '<div class="dots">'+actors.levels.map((_,i)=>'<i class="'+(i===selected?'on':'')+'"></i>').join('')+'</div>'+
     '<div class="row footer">'+button('upgrade','Upgrades'+(progress().points?' +'+progress().points:''),'upgradeCharacterIcon')+
-    button(open?'play':'locked',open?'Play':'Locked',open?'playIcon':'lockedIcon','btn green')+icon('help','How to play','helpIcon')+'</div></main>';
+    button(open?'play':'locked',open?'Play':'Locked',open?'playIcon':'lockedIcon','btn green')+icon('help','How to play','helpIcon')+button('clips','Animations','replayIcon')+'</div></main>';
   if(bgm)music('Theme_02');
 }
 function dialog(title,html,actions){
   document.querySelector('.overlay')?.remove();
   ui.insertAdjacentHTML('beforeend','<section class="overlay"><div class="panel"><h1>'+title+'</h1>'+html+'<div class="row">'+actions+'</div></div></section>');
 }
-function upgrades(){
+function upgrades(changed=-1){
   let spare=progress().points;
   let rows=['Damage','Lives','Speed'].map((label,i)=>{
     let rank=save.stats[i],can=rank<3&&spare>0;
@@ -34,6 +34,10 @@ function upgrades(){
       '</span>'+button('buy'+i,'+','','btn green',!can)+'</div>';
   }).join('');
   dialog('Ninja upgrades','<p>Level '+progress().level+' &nbsp; • &nbsp; '+spare+' points to spend</p>'+rows,button('back','Back','backIcon'));
+  document.querySelectorAll('.stat').forEach((row,i)=>{
+    if(save.stats[i]===3)sheetFX(row.children[1],'fullUpgradeBar',true);
+    if(i===changed)sheetFX(row.querySelectorAll('b')[save.stats[i]-1],'upgradePip');
+  });
 }
 function stats(){
   dialog('Statistics','<p>'+actors.levels[selected].name+' &nbsp; • &nbsp; '+save.kills[selected]+' defeated</p><p>Total enemies defeated &nbsp; '+save.kills.reduce((a,b)=>a+b,0)+
@@ -77,6 +81,8 @@ function hud(){
     '<div class="meter" style="--fill:'+fill*145+'deg"></div>'+
     imageTag(sensei?'scrollOn':'scrollOff','scroll')+
     elements.map(k=>imageTag(k.toLowerCase()+(run.got.has(k)?'_active':'_inactive'),k)).join('');
+  document.getElementById('hud').classList.toggle('hasBell',run.bell);
+  if(sensei||run.scroll>=8)sheetFX(document.getElementById('powers'),'sparklesAtlas',true);
 }
 function pause(){
   if(!run)return;
@@ -103,6 +109,7 @@ function updateInput(){
 }
 function clearInput(){pointers.clear();keys.clear();wantsJump=queuedAttack=false;updateInput()}
 function tap(k){
+  teach(k);
   if(k==='jump')wantsJump=true;
   if(k==='attack')queuedAttack=true;
 }
@@ -132,9 +139,24 @@ ui.addEventListener('click',e=>{
   if(cmd&&!suppress)action(cmd);
 });
 function action(cmd){
+  if(cmd==='fast'){
+    if(mode==='intro'){run.introSpeed=5;document.querySelector('#fly').classList.add('fast')}
+    return;
+  }
   if(!bgm&&cmd!=='play')music('Theme_02');
-  if(cmd!=='play')sfx(cmd==='next'||cmd==='prev'?'gui_navigate':'gui_select');
+  if(cmd!=='play')sfx(cmd==='next'||cmd==='prev'?'gui_navigate':cmd==='back'?'gui_back':'gui_select');
   switch(cmd){
+    case 'dismiss':finishLesson();break;
+    case 'clips':clipRoom();break;
+    case 'clipPrev':clipRoom(-1);break;
+    case 'clipNext':clipRoom(1);break;
+    case 'clipCast':clipRoom(0,1);break;
+    case 'clipPause':{
+      gallery.playing=!gallery.playing;
+      const b=ui.querySelector('[data-action=clipPause]');
+      b.ariaLabel=gallery.playing?'Pause':'Resume';b.innerHTML=imageTag(gallery.playing?'pauseButtonIcon':'playIcon');
+      break;
+    }
     case 'play':if(unlocked(selected))start();break;
     case 'next':case 'prev':selected=(selected+(cmd==='next'?1:5))%6;choose();break;
     case 'advance':if(selected<5&&unlocked(selected+1)){selected++;choose()}break;
@@ -151,13 +173,14 @@ function action(cmd){
     case 'upgrade':upgrades();break;
     case 'buy0':case 'buy1':case 'buy2':{
       const i=Number(cmd.slice(-1));
-      if(progress().points&&save.stats[i]<3){save.stats[i]++;sfx('gui_spend_point');persist();upgrades()}
+      if(progress().points&&save.stats[i]<3){save.stats[i]++;sfx('gui_spend_point');persist();upgrades(i)}
     }
   }
 }
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyX:'attack',KeyJ:'attack'};
 addEventListener('keydown',e=>{
   if(e.repeat)return;
+  if(mode==='intro'&&e.code!=='Escape'){action('fast');return}
   if(e.code==='Escape'){if(mode==='play')pause();else if(mode==='pause')action('resume');else choose()}
   const k=bindings[e.code];
   if(k&&mode==='play'){e.preventDefault();keys.add(k);tap(k);updateInput()}
@@ -165,8 +188,13 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{keys.delete(bindings[e.code]);updateInput()});
 addEventListener('blur',()=>{clearInput();if(mode==='play')pause()});
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){if(mode==='play')pause();bgm?.pause();persist()}
-  else if(mode==='menu'&&bgm)music('Theme_02');
+  lastFrame=performance.now();
+  if(document.hidden){
+    if(mode==='play')pause();
+    if(mode==='intro')soundBank.get(run.stage.intro.sound)?.pause();
+    bgm?.pause();persist()
+  }else if(mode==='intro'&&save.sounds&&run.started)soundBank.get(run.stage.intro.sound)?.play().catch(()=>{});
+  else if((mode==='menu'||mode==='gallery')&&bgm)music('Theme_02');
 });
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode==='play')pause()});
 titleScreen();
