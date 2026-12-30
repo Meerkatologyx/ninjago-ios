@@ -21,11 +21,13 @@ Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level point
 | Tree Tops | 50 | 150 | 250 |
 | Temple of Light | 75 | 200 | 500 |
 
-## Performance and sound in 1.0.3
+## Performance and sound
 
 The 3D view automatically reduces resolution during sustained slow frames. Choose **Options → 3D resolution → Low** to keep the lower setting. The HUD uses the native screen resolution in either mode. Limb meshes share a skeleton per material, spark bursts use one instanced draw, and pieces reuse their geometry after an enemy breaks apart. Physics runs at 60 steps per second with interpolation for rendering.
 
-The player preloads the short effects from the local IPA for Web Audio. Music, intro cues and short effects use the supplied audio. Gameplay footage informed the timing, camera framing, tutorial prompts and menu layout. No video or audio from the recording is bundled.
+Starting with 1.0.4, music, intro cues and short effects share a single Web Audio context. The game requests an ambient audio session on supported devices to keep gameplay audio out of iOS Now Playing. Music follows the device’s silent mode on systems that enforce ambient audio muting. It resumes at its previous position after pausing or toggling music. The game suspends its audio when hidden.
+
+Music, intro cues and short effects use the supplied audio. Gameplay footage informed the timing, camera framing, tutorial prompts and menu layout. No video or audio from the recording is bundled.
 
 ## What is preserved
 

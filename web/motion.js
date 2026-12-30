@@ -5,7 +5,8 @@
 function flyIn(){
   const g=run,cam=g.stage.intro;
   mode='intro';clearInput();
-  bgm?.pause();
+  pauseMusic();
+  if(save.sounds)decodeCue(cam.sound);
   g.p.figure.root.visible=false;
   g.time=0;g.introTime=0;g.introSpeed=1;g.started=false;
   const [x,y,z,w]=cam.q;
@@ -40,7 +41,7 @@ function enterArena(){
   const g=run;
   if(g.entered)return;
   g.entered=true;
-  if(g.introSpeed>1)soundBank.get(g.stage.intro.sound)?.pause();
+  if(g.introSpeed>1)stopIntro();
   camera.fov=47;camera.updateProjectionMatrix();
   mode='play';g.p.figure.root.visible=true;
 

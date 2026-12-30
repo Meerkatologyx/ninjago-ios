@@ -95,7 +95,7 @@ function hud(){
 }
 function pause(){
   if(!run)return;
-  mode='pause';clearInput();persist();bgm?.pause();
+  mode='pause';clearInput();persist();pauseMusic();
   dialog('Paused','<p>'+actors.levels[selected].name+' &nbsp; • &nbsp; '+run.kills+' defeated</p><div class="row">'+icon('help','Help','helpIcon')+icon('options','Options','optionsIcon')+'</div>',
     button('end','End run')+button('resume','Resume','playIcon','btn green'));
 }
@@ -185,7 +185,10 @@ function action(cmd){
       frameCost=observed=settled=0;resize();persist();options();
       if(mode==='pause')view(0);
       break;
-    case 'music':case 'sounds':save[cmd]=!save[cmd];persist();if(mode==='menu')music('Theme_02');options();break;
+    case 'music':case 'sounds':save[cmd]=!save[cmd];persist();
+      if(!save.sounds)stopEffects();
+      if(mode==='menu')music('Theme_02');
+      options();break;
     case 'upgrade':upgrades();break;
     case 'buy0':case 'buy1':case 'buy2':{
       const i=Number(cmd.slice(-1));
@@ -209,14 +212,15 @@ addEventListener('keyup',e=>{keys.delete(bindings[e.code]);updateInput()});
 addEventListener('blur',()=>{clearInput();if(mode==='play')pause()});
 document.addEventListener('visibilitychange',()=>{
   lastFrame=performance.now();
-  if(!document.hidden)audioCtx?.resume().catch(()=>{});
   if(document.hidden){
-    audioCtx?.suspend().catch(()=>{});
     if(mode==='play')pause();
-    if(mode==='intro')soundBank.get(run.stage.intro.sound)?.pause();
-    bgm?.pause();persist()
-  }else if(mode==='intro'&&save.sounds&&run.started)soundBank.get(run.stage.intro.sound)?.play().catch(()=>{});
-  else if((mode==='menu'||mode==='gallery')&&bgm)music('Theme_02');
+    // Freeze the entire graph, including a running intro, while locked.
+    audioCtx?.suspend().catch(()=>{});
+    persist();
+  }else{
+    audioCtx?.resume().catch(()=>{});
+    if(bgm&&mode!=='pause'&&(mode!=='intro'||run.musicStarted))music(bgm.track);
+  }
 });
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode==='play')pause()});
 titleScreen();

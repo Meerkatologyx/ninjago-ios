@@ -25,46 +25,6 @@ function unlocked(j){return !j||medal(j-1)>0}
 let mode='menu',selected=save.stage,run=null,toastEnd=0;
 const pad=new Set();
 let wantsJump=false,queuedAttack=false;
-const soundBank=new Map();
-let bgm=null;
-function music(track){
-  if(bgm&&bgm.dataset.name!==track){bgm.pause();bgm=null}
-  if(!bgm){bgm=new Audio('Ninjago_'+track+'.mp3');bgm.dataset.name=track;bgm.loop=true;bgm.volume=track==='Battle_01'?.5:.7}
-  if(save.music&&!document.hidden)bgm.play().catch(()=>{});else bgm.pause();
-}
-let audioCtx=null;
-const decoded=new Map(),voices=new Set();
-function primeEffects(){
-  if(audioCtx){if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});return}
-  if(!window.AudioContext)return;
-  try{audioCtx=new AudioContext()}catch{return}
-  audioCtx.resume().catch(()=>{});
-  const queue=Object.keys(cues);
-  function next(){
-    if(!queue.length)return;
-    const id=queue.shift(),buffer=unpack(cues[id],Uint8Array).buffer;
-    audioCtx.decodeAudioData(buffer).then(clip=>{
-      decoded.set(id,clip);delete cues[id];
-    }).catch(()=>{}).finally(()=>setTimeout(next,8));
-  }
-  next();
-}
-function sfx(id){
-  if(!save.sounds||document.hidden)return;
-  const gain=id.startsWith('intro_')?.6:id.includes('footstep')?.35:id.endsWith('_attack')?.48:.7;
-  if(decoded.has(id)){
-    if(voices.size>=14){const first=voices.values().next().value;voices.delete(first);first.stop()}
-    const voice=audioCtx.createBufferSource(),level=audioCtx.createGain();
-    level.gain.value=gain;voice.buffer=decoded.get(id);
-    voice.connect(level);level.connect(audioCtx.destination);
-    voice.onended=()=>{voices.delete(voice);voice.disconnect();level.disconnect()};
-    voices.add(voice);voice.start();return;
-  }
-  if(!soundBank.has(id))soundBank.set(id,new Audio(cues[id]?'data:audio/wav;base64,'+cues[id]:id+'.wav'));
-  const a=soundBank.get(id);a.volume=gain;
-  if(a.currentTime)a.currentTime=0;
-  a.play().catch(()=>{});
-}
 function toast(msg,seconds=1.5){
   const t=document.querySelector('#toast');
   if(t){t.textContent=msg;t.style.opacity=1;toastEnd=run.time+seconds}
@@ -205,12 +165,11 @@ function start(withIntro=true){
     cx:x,cy:y+1,firstMedal:medal(selected),startXP:save.xp,startLevel:progress().level};
   save.stage=selected;persist();
   run.loadAt=performance.now();
-  if(withIntro)bgm?.pause();
   if(withIntro)flyIn();else enterArena();
 }
 function clearRun(){
   if(!run)return;
-  soundBank.get(run.stage.intro.sound)?.pause();
+  stopIntro();
   for(let a of [run.p,...run.enemies])a.figure.remove();
   for(let a of [...run.items,...run.shots,...run.effects])world.remove(a.obj);
   if(run.shield)world.remove(run.shield);
