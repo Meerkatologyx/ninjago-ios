@@ -1,0 +1,4 @@
+UnityPy==1.26.2
+numpy>=1.26,<3
+Pillow>=11
+ziglang==0.13.0; sys_platform == 'linux'

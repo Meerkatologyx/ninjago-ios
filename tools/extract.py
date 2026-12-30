@@ -1,0 +1,214 @@
+"""Convert local Unity 4 game data for the offline player. No executable code is imported."""
+import base64, collections, functools, hashlib, io, json, os, re, struct, sys, zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+import UnityPy
+from UnityPy.helpers.MeshHelper import MeshHandler
+
+root = Path('build')
+src = root/'data'
+out = root/'www'
+src.mkdir(parents=True,exist_ok=True)
+out.mkdir(exist_ok=True)
+ipa = Path(sys.argv[1])
+if hashlib.sha256(ipa.read_bytes()).hexdigest()!='5c4f0a03179d88c28c717cd7ee248f1069aa5ef7e0e5380989e7a8ed69324f24':
+    sys.exit('Expected the tested v1.0 ARMv7 release. Other builds need their object IDs checked.')
+with zipfile.ZipFile(ipa) as z:
+    for p in z.namelist():
+        if re.fullmatch(r'Payload/thefinalbattle_appstore.app/Data/(level[0-5]|resources.assets|sharedassets[0-6]\.assets(\.resS)?|unity default resources)',p):
+            (src/Path(p).name).write_bytes(z.read(p))
+    icon=Image.open(io.BytesIO(z.read('iTunesArtwork'))).convert('RGB')
+    for dim in [120,180,152,167]:
+        icon.resize((dim,dim),Image.Resampling.LANCZOS).save(root/f'Icon{dim}.png')
+env=UnityPy.load(str(src))
+files={Path(p).name:f for p,f in env.files.items() if hasattr(f,'objects')}
+def shared(k):return f'sharedassets{k}.assets'
+S=shared(1)
+R='resources.assets'
+def objects(f,t):
+    return (x for x in files[f].objects.values() if x.type.name==t)
+@functools.lru_cache(None)
+def read(f,i):return files[f].objects[i].read()
+def key(p):
+    a=p.deref()
+    return Path(a.assets_file.name).name,a.path_id
+def get(p):return read(*key(p))
+def vec(v):return [round(getattr(v,i),7) for i in 'xyzw' if hasattr(v,i)]
+def encode(a,fmt='<f'):
+    return base64.b64encode(np.asarray(a,dtype=fmt).tobytes()).decode()
+def write(n,a):
+    (out/(n+'.js')).write_text('window.'+n+'='+json.dumps(a,separators=(',',':'),allow_nan=False)+';')
+def components(t):
+    return {p.deref().type.name:get(p) for _,p in get(t.m_GameObject).m_Component if p.deref().type.name in ('MeshFilter','MeshRenderer','SkinnedMeshRenderer','BoxCollider')}
+def label(t):return get(t.m_GameObject).m_Name
+
+@functools.lru_cache(None)
+def texture(f,i):
+    name=f.split('.')[0]+'_'+str(i)
+    a=read(f,i).image
+    b=io.BytesIO()
+    a.save(b,'PNG')
+    tex[name]='data:image/png;base64,'+base64.b64encode(b.getvalue()).decode()
+    return name
+def material(p):
+    a=get(p)
+    for prop,t in a.m_SavedProperties.m_TexEnvs:
+        if prop.name=='_MainTex' and t.m_Texture.m_PathID:
+            return [a.m_Name,texture(*key(t.m_Texture)),vec(t.m_Scale)+vec(t.m_Offset)]
+    return [a.m_Name,None,[1,1,0,0]]
+@functools.lru_cache(None)
+def geom(f,i):
+    a=read(f,i)
+    h=MeshHandler(a)
+    h.process()
+    return h,h.get_triangles()
+
+tex={}
+rigs={}
+meshes={}
+def node(t,top=False):
+    n=dict(name=label(t),id=t.object_reader.path_id,p=vec(t.m_LocalPosition),q=vec(t.m_LocalRotation),s=vec(t.m_LocalScale))
+    c=components(t)
+    sk=c.get('SkinnedMeshRenderer')
+    mr=sk or c.get('MeshRenderer')
+    if mr and mr.m_Enabled and (sk or 'MeshFilter' in c):
+        ref=(sk or c['MeshFilter']).m_Mesh
+        if ref.m_PathID:
+            k=key(ref)
+            tag=k[0]+str(k[1])
+            if tag not in meshes:
+                h,faces=geom(*k)
+                d=dict(p=encode(h.m_Vertices),uv=encode(h.m_UV0),ix=encode(faces[0],'<H'))
+                if sk:
+                    d.update(bi=encode(h.m_BoneIndices,'<H'),bw=encode(h.m_BoneWeights),
+                             bind=[[getattr(b,f'e{row}{col}') for row in range(4) for col in range(4)] for b in h.src.m_BindPose])
+                meshes[tag]=d
+            n['mesh']=tag
+            n['mat']=material(mr.m_Materials[0])
+            if sk:n['bones']=[p.m_PathID for p in sk.m_Bones]
+    n['kids']=[node(get(p)) for p in t.m_Children if get(get(p).m_GameObject).m_IsActive]
+    return n
+for f in [S,R,shared(2)]:
+    for x in objects(f,'Transform'):
+        t=read(f,x.path_id)
+        if not t.m_Father.m_PathID and label(t).startswith('Character_'):
+            rigs[label(t)[10:]]=node(t,True)
+clips={}
+for f in [S,R]:
+    for x in objects(f,'AnimationClip'):
+        a=x.read()
+        if not any(k.path=='root' for k in a.m_RotationCurves):continue
+        name='enemyRun' if f==R and a.m_Name=='run' else a.m_Name
+        clips[name]=[[k.path.split('/')[-1],field,[[round(v.time,5)]+vec(v.value) for v in k.curve.m_Curve]]
+                     for field,curves in [('quaternion',a.m_RotationCurves),('position',a.m_PositionCurves)]
+                     for k in curves]
+texts={x.read().m_Name:x.read().m_Script for f in [S,R] for x in objects(f,'TextAsset')}
+levels=[dict(name=x.get('value').title(),targets=[int(c.get('value')) for c in x])
+        for x in ET.fromstring(texts['LevelData'])[0]]
+for i in [31,48,60,72,74,77,46,73]:
+    a=read(S,i)
+    im=a.image
+    if i==77:im=im.crop(im.getbbox())
+    im.save(out/(a.m_Name+'.png'))
+for i in [33,44,61]:
+    a=read(S,i)
+    im=a.image
+    for line in texts[a.m_Name].splitlines():
+        name,_,x,y,w,h=line.split()
+        x,y,w,h=map(int,(x,y,w,h))
+        if re.fullmatch(r'\w+',name):
+            im.crop((x,y,x+w,y+h)).save(out/(name+'.png'))
+print('Rigs',list(rigs),'Clips',list(clips))
+bell=node(read(S,2735))
+write('actors',dict(bell=bell,rigs=rigs,meshes=meshes,clips=clips,levels=levels))
+music=(src/(S+'.resS')).read_bytes()
+for x in objects(S,'AudioClip'):
+    raw=x.get_raw_data()
+    size=int.from_bytes(raw[:4],'little')
+    name=raw[4:4+size].decode()
+    if not re.fullmatch(r'\w+',name) or name.startswith('intro_'):continue
+    data=raw[4+((size+3)//4)*4:]
+    length=int.from_bytes(data[16:20],'little')
+    if data[20:24]==b'RIFF':
+        (out/(name+'.wav')).write_bytes(data[20:20+length])
+    elif name.startswith('Ninjago_'):
+        start=int.from_bytes(data[20:24],'little')
+        (out/(name+'.mp3')).write_bytes(music[start:start+length])
+
+# Compose the Unity hierarchy before projecting colliders onto the gameplay plane.
+@functools.lru_cache(None)
+def world(f,i):
+    t=read(f,i)
+    x,y,z,w=vec(t.m_LocalRotation)
+    m=np.eye(4)
+    m[:3,:3]=np.array([[1-2*y*y-2*z*z,2*x*y-2*w*z,2*x*z+2*w*y],
+                        [2*x*y+2*w*z,1-2*x*x-2*z*z,2*y*z-2*w*x],
+                        [2*x*z-2*w*y,2*y*z+2*w*x,1-2*x*x-2*y*y]])@np.diag(vec(t.m_LocalScale))
+    m[:3,3]=vec(t.m_LocalPosition)
+    if t.m_Father.m_PathID:m=world(*key(t.m_Father))@m
+    return m
+
+for j in range(6):
+    f='level'+str(j)
+    stage=collections.defaultdict(list)
+    controller=next(x for x in objects(f,'MonoBehaviour') if read(f,struct.unpack_from('<I',x.get_raw_data(),4)[0]).m_Name.startswith('LevelController_'))
+    raw=controller.get_raw_data()
+    stage['fall'],count=struct.unpack_from('<fI',raw,24)
+    stage['wave']=struct.unpack_from('<'+'I'*count,raw,32)
+    stage['rate']=struct.unpack_from('<4f',raw,32+4*count)
+    groups=collections.defaultdict(list)
+    lm=next(texture(shared(j+1),x.path_id) for x in objects(shared(j+1),'Texture2D') if x.read().m_Name=='LightmapFar-0')
+    for tr in objects(f,'Transform'):
+        t=read(f,tr.path_id)
+        g=get(t.m_GameObject)
+        n=g.m_Name
+        if not g.m_IsActive:continue
+        m=world(f,tr.path_id)
+        if n in ['EnemySpawner','PlayerRespawn','ElementSpawner','BellSpawner']:
+            stage[n].append(m[:2,3].round(3).tolist())
+        comp=components(t)
+        box=comp.get('BoxCollider')
+        if box and box.m_Enabled and n in ['L','R','LB','RB','C','Ground']:
+            center=m@[*vec(box.m_Center),1]
+            dx,dy,dz=(m[:3,:3]@np.diag(vec(box.m_Size))).T/2
+            if abs(center[2])<abs(dz[2])+.15:
+                left,right=sorted([center[:2]+dy[:2]+sign*dx[:2] for sign in (1,-1)],key=lambda p:p[0])
+                if abs(dy[1])>5:stage['walls'].append(float(center[0]-np.sign(center[0]-stage.get('PlayerRespawn',[[0]])[0][0])*abs(dx[0])))
+                elif right[0]-left[0]>.9 and left[1]<23:stage['floors'].append(np.r_[left,right].round(3).tolist())
+        mr=comp.get('MeshRenderer')
+        if not mr or not mr.m_Enabled or 'MeshFilter' not in comp:continue
+        ref=comp['MeshFilter'].m_Mesh
+        if not ref.m_PathID or ref.m_PathID>10000:continue
+        subs=mr.m_SubsetIndices
+        for sub,mp in enumerate(mr.m_Materials):
+            if not mp.m_PathID:continue
+            mn=get(mp).m_Name
+            if mn.startswith(('projectile','ring','ScreenBorder','waterDrips','InvisWalls','ReflectionMaterial')):continue
+            mat=material(mp)
+            if not mat[1]:continue
+            h,faces=geom(*key(ref))
+            if not h.m_UV0:continue
+            idx=subs[sub] if subs and sub<len(subs) else sub
+            if idx>=len(faces):continue
+            sel,tri=np.unique(np.array(faces[idx]).ravel(),return_inverse=True)
+            if not len(sel):continue
+            v=np.asarray(h.m_Vertices)[sel]
+            if not subs:v=v@m[:3,:3].T+m[:3,3]
+            uv=np.asarray(h.m_UV0)[sel]
+            lit=mr.m_LightmapIndex==0 and bool(h.m_UV1)
+            uv2=np.asarray(h.m_UV1)[sel] if lit else uv
+            if lit and not subs:
+                scale=vec(mr.m_LightmapTilingOffset)
+                uv2=uv2*scale[:2]+scale[2:]
+            groups[(mn,mat[1],tuple(mat[2]),lit)].append((np.c_[v,uv,uv2],tri))
+    for (name,url,uv,lit),batches in groups.items():
+        offsets=np.cumsum([0]+[len(x[0]) for x in batches])
+        ix=np.concatenate([a[1]+off for a,off in zip(batches,offsets)])
+        stage['draw'].append(dict(name=name,tex=url,uv=uv,lm=lm if lit else None,
+                                  v=encode(np.concatenate([x[0] for x in batches])),ix=encode(ix,'<I')))
+    print('Arena',j+1,'has',len(stage['floors']),'floors and',len(stage['wave']),'enemy entries')
+    write('stage'+str(j),stage)
+write('textures',tex)

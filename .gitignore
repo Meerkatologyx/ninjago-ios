@@ -1,0 +1,9 @@
+/build/
+/node_modules/
+*.ipa
+*.app/
+*.assets
+*.dll
+__pycache__/
+.venv/
+a.out
