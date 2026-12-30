@@ -8,17 +8,19 @@ const xpBar=()=>'<div class="bar"><div style="width:'+100*progress().xp/progress
 function choose(){
   closeGallery();mode='menu';clearRun();
   let stage=actors.levels[selected],open=unlocked(selected),m=medal(selected);
-  const medals=['bronzeIcon','silverIcon','goldMedal'].map((name,j)=>'<span>'+imageTag(name,m>j?'':'dim')+stage.targets[j]+'</span>').join('');
-  ui.innerHTML='<main id="menu">'+imageTag('ninjagoTitle','title')+
-    '<div class="corner level">Level '+progress().level+xpBar()+'</div>'+
-    '<div class="corner other row">'+icon('stats','Stats','statisticsIcon')+icon('options','Options','optionsIcon')+'</div>'+
+  const target=stage.targets[Math.min(m,2)],points=progress().points;
+  const cmd=open?'play':'locked',symbol=open?'playIcon':'lockedIcon';
+  ui.innerHTML='<main id="menu">'+
+    '<div class="corner row">'+icon('help','How to play','helpIcon')+'</div>'+
+    '<div class="corner other row">'+button('clips','Animations','replayIcon')+'</div>'+
     '<div id="select"><button class="nav" data-action="prev" aria-label="Previous stage">'+imageTag('arrowIcon','flip')+'</button>'+
-    '<button id="card" class="'+(open?'':'lock')+'" data-action="'+(open?'play':'locked')+'"><h2>'+stage.name+'</h2>'+imageTag('level'+(selected+1),'thumbnail')+(open?'':imageTag('lockedIcon','lockmark'))+
-    '<div class="row medals">'+medals+'</div></button>'+
+    '<button id="card" class="'+(open?'':'lock')+'" data-action="'+cmd+'"><h2>'+stage.name+'</h2>'+
+    imageTag('level'+(selected+1),'thumbnail')+'<div class="row score">'+imageTag(m===3?'goldMedal':'enemiesDefeatedIcon')+
+    save.kills[selected]+' / '+target+'</div><div class="launch">'+imageTag(symbol)+'</div></button>'+
     '<button class="nav" data-action="next" aria-label="Next stage">'+imageTag('arrowIcon')+'</button></div>'+
     '<div class="dots">'+actors.levels.map((_,i)=>'<i class="'+(i===selected?'on':'')+'"></i>').join('')+'</div>'+
-    '<div class="row footer">'+button('upgrade','Upgrades'+(progress().points?' +'+progress().points:''),'upgradeCharacterIcon')+
-    button(open?'play':'locked',open?'Play':'Locked',open?'playIcon':'lockedIcon','btn green')+icon('help','How to play','helpIcon')+button('clips','Animations','replayIcon')+'</div></main>';
+    '<div class="introRail row">'+icon('stats','Stats','statisticsIcon')+icon('options','Options','optionsIcon')+
+    icon('upgrade','Upgrades','upgradeCharacterIcon')+(points?'<b class="pending">'+points+'</b>':'')+'</div></main>';
   if(bgm)music('Theme_02');
 }
 function dialog(title,html,actions){
@@ -26,18 +28,24 @@ function dialog(title,html,actions){
   ui.insertAdjacentHTML('beforeend','<section class="overlay"><div class="panel"><h1>'+title+'</h1>'+html+'<div class="row">'+actions+'</div></div></section>');
 }
 function upgrades(changed=-1){
-  let spare=progress().points;
-  let rows=['Damage','Lives','Speed'].map((label,i)=>{
-    let rank=save.stats[i],can=rank<3&&spare>0;
-    return '<div class="row stat"><span>'+imageTag(label==='Lives'?'lifeIconMain':label.toLowerCase()+'IconMain')+label+'</span><span>'+
-      [1,2,3].map(j=>'<b class="'+(j<=rank?'on':'')+'"></b>').join('')+
-      '</span>'+button('buy'+i,'+','','btn green',!can)+'</div>';
+  const spare=progress().points;
+  const rows=[0,2,1].map(i=>{
+    const label=['Damage','Lives','Speed'][i],rank=save.stats[i],can=rank<3&&spare>0;
+    const symbols=Array.from({length:3},(_,j)=>imageTag(['blueDamage','blueLife','blueSpeed'][i],j<rank?'':'dim')).join('');
+    const grade=Array.from({length:5},(_,j)=>'<b class="'+(j<save.grades[i]?'on':'')+'"></b>').join('');
+    return '<div class="row stat" data-stat="'+i+'"><span>'+imageTag(label==='Lives'?'lifeIconMain':label.toLowerCase()+'IconMain')+symbols+
+      '</span><span class="grades">'+(rank<3?grade:'MAX')+'</span>'+
+      '<button aria-label="Upgrade '+label+'" data-action="buy'+i+'" '+(can?'':'disabled')+'>+</button></div>';
   }).join('');
-  dialog('Ninja upgrades','<p>Level '+progress().level+' &nbsp; • &nbsp; '+spare+' points to spend</p>'+rows,button('back','Back','backIcon'));
-  document.querySelectorAll('.stat').forEach((row,i)=>{
-    if(save.stats[i]===3)sheetFX(row.children[1],'fullUpgradeBar',true);
-    if(i===changed)sheetFX(row.querySelectorAll('b')[save.stats[i]-1],'upgradePip');
-  });
+  ui.innerHTML='<main id="menu" class="upgradeScreen"><div class="greenBoard">'+
+    '<h2>'+imageTag('upgradeCharacterIcon')+'</h2><div class="cast">'+imageTag('senseiWuStand')+
+    '<div>'+imageTag('characterUpgradeNinjas')+'<p>Points to spend <strong>'+spare+'</strong></p></div></div>'+rows+
+    '</div><div class="introRail">'+icon('back','Back','backIcon')+'</div></main>';
+  if(changed>=0){
+    const row=ui.querySelector('[data-stat="'+changed+'"] .grades');
+    if(!save.grades[changed])sheetFX(row,'fullUpgradeBar');
+    else sheetFX(row.querySelectorAll('b')[save.grades[changed]-1],'upgradePip');
+  }
 }
 function stats(){
   dialog('Statistics','<p>'+actors.levels[selected].name+' &nbsp; • &nbsp; '+save.kills[selected]+' defeated</p><p>Total enemies defeated &nbsp; '+save.kills.reduce((a,b)=>a+b,0)+
@@ -47,7 +55,8 @@ function help(){
   dialog('How to play','<p>Hold the arrows to run. Tap jump twice to double jump. Run into a wall in midair to climb it.</p><p>Hold attack to swing your sword. Pick up an element to change ninja and fire ranged attacks.</p><p>Collect all four elements to reveal Golden Lloyd above the arena. Ten pickups summon Sensei Wu. Earn bronze to open the next arena.</p>',button('back','Got it','','btn green'));
 }
 function options(){
-  dialog('Options','<div class="row">'+button('music','Music '+(save.music?'on':'off'),'musicIcon')+button('sounds','Sound '+(save.sounds?'on':'off'),'soundIcon')+'</div>',button('back','Back','backIcon'));
+  dialog('Options','<div class="row">'+button('music','Music '+(save.music?'on':'off'),'musicIcon')+button('sounds','Sound '+(save.sounds?'on':'off'),'soundIcon')+'</div>'+
+    button('resolution','3D resolution · '+(save.lowResolution?'Low':'Auto')),button('back','Back','backIcon'));
 }
 function titleScreen(){
   mode='title';
@@ -91,15 +100,16 @@ function pause(){
     button('end','End run')+button('resume','Resume','playIcon','btn green'));
 }
 function finish(){
-  mode='results';clearInput();persist();music('Theme_02');
+  mode='results';clearInput();persist();if(bgm?.paused)music('Battle_01');
   const m=medal(selected),next=m>0&&selected<5;
-  const goals=actors.levels[selected].targets;
-  dialog(actors.levels[selected].name,
-    '<p class="gold">'+(m>run.firstMedal?medalNames[m]+' medal earned!'+(next&&!run.firstMedal?' New stage unlocked!':''):'Battle results')+
-    '</p><p>Enemies defeated &nbsp; '+run.kills+'<br>Elements collected &nbsp; '+run.count+'<br>XP earned &nbsp; '+(save.xp-run.startXP)+
-    '<br>Upgrade points earned &nbsp; '+(progress().level-run.startLevel)+'</p><p>'+
-    (m<3?save.kills[selected]+' / '+goals[m]+' defeats for '+medalNames[m+1]:'Gold medal complete')+'</p>',
-    button('menu','Menu')+button('play','Replay','replayIcon','btn green')+(next?button('advance','Next','playIcon'):''));
+  const level=progress();
+  const result=(name,value)=>'<p>'+name+'<b>'+value+'</b></p>';
+  ui.innerHTML='<section class="results"><div class="greenBoard"><h2>'+actors.levels[selected].name+'</h2>'+
+    '<div class="row summary">'+imageTag('level'+(selected+1))+'<div><div class="row">'+level.level+xpBar()+(level.level+1)+'</div>'+
+    result('Enemies defeated',run.kills)+result('Elements collected',run.count)+result('Upgrade points earned',level.level-run.startLevel)+
+    (m>run.firstMedal?result(medalNames[m]+' medal',next&&!run.firstMedal?'Stage unlocked!':'✓'):'')+
+    '</div></div></div><div class="introRail row">'+icon('menu','Menu','backIcon')+icon('play','Replay','replayIcon')+
+    (next?icon('advance','Next','playIcon'):'')+'</div></section>';
 }
 const pointers=new Map(),keys=new Set();
 function updateInput(){
@@ -139,12 +149,13 @@ ui.addEventListener('click',e=>{
   if(cmd&&!suppress)action(cmd);
 });
 function action(cmd){
+  primeEffects();
   if(cmd==='fast'){
     if(mode==='intro'){run.introSpeed=5;document.querySelector('#fly').classList.add('fast')}
     return;
   }
   if(!bgm&&cmd!=='play')music('Theme_02');
-  if(cmd!=='play')sfx(cmd==='next'||cmd==='prev'?'gui_navigate':cmd==='back'?'gui_back':'gui_select');
+  if(!cmd.startsWith('buy'))sfx(cmd==='next'||cmd==='prev'?'gui_navigate':cmd==='back'?'gui_back':'gui_select');
   switch(cmd){
     case 'dismiss':finishLesson();break;
     case 'clips':clipRoom();break;
@@ -157,7 +168,7 @@ function action(cmd){
       b.ariaLabel=gallery.playing?'Pause':'Resume';b.innerHTML=imageTag(gallery.playing?'pauseButtonIcon':'playIcon');
       break;
     }
-    case 'play':if(unlocked(selected))start();break;
+    case 'play':if(unlocked(selected))start(mode!=='results');break;
     case 'next':case 'prev':selected=(selected+(cmd==='next'?1:5))%6;choose();break;
     case 'advance':if(selected<5&&unlocked(selected+1)){selected++;choose()}break;
     case 'locked':dialog('Stage locked','<p>Earn bronze in '+actors.levels[selected-1].name+' to unlock this stage.</p><p>'+save.kills[selected-1]+' / '+actors.levels[selected-1].targets[0]+' enemies defeated</p>',button('back','Back','backIcon'));break;
@@ -169,11 +180,20 @@ function action(cmd){
     case 'stats':stats();break;
     case 'help':help();break;
     case 'options':options();break;
+    case 'resolution':
+      save.lowResolution=!save.lowResolution;renderScale=save.lowResolution?.7:1;
+      frameCost=observed=settled=0;resize();persist();options();
+      if(mode==='pause')view(0);
+      break;
     case 'music':case 'sounds':save[cmd]=!save[cmd];persist();if(mode==='menu')music('Theme_02');options();break;
     case 'upgrade':upgrades();break;
     case 'buy0':case 'buy1':case 'buy2':{
       const i=Number(cmd.slice(-1));
-      if(progress().points&&save.stats[i]<3){save.stats[i]++;sfx('gui_spend_point');persist();upgrades(i)}
+      if(progress().points&&save.stats[i]<3){
+        save.spent++;save.grades[i]++;
+        if(save.grades[i]===5){save.stats[i]++;save.grades[i]=0;sfx('gui_level_up')}
+        sfx('gui_spend_point');persist();upgrades(i);
+      }
     }
   }
 }
@@ -189,7 +209,9 @@ addEventListener('keyup',e=>{keys.delete(bindings[e.code]);updateInput()});
 addEventListener('blur',()=>{clearInput();if(mode==='play')pause()});
 document.addEventListener('visibilitychange',()=>{
   lastFrame=performance.now();
+  if(!document.hidden)audioCtx?.resume().catch(()=>{});
   if(document.hidden){
+    audioCtx?.suspend().catch(()=>{});
     if(mode==='play')pause();
     if(mode==='intro')soundBank.get(run.stage.intro.sound)?.pause();
     bgm?.pause();persist()

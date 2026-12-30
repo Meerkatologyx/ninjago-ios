@@ -1,6 +1,6 @@
 'use strict';
 const T=THREE, canvas=document.querySelector('canvas');
-const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(47,1,.3,1800);
 const world=new T.Group();
 world.scale.z=-1;
@@ -8,8 +8,21 @@ scene.add(world);
 const sunlight=new T.DirectionalLight(0xfff3df,2.1);
 sunlight.position.set(-5,9,5);
 scene.add(sunlight,new T.HemisphereLight(0xfffaff,0xb7a8cd,2.15));
+// Keep the HUD at device resolution. Limit the 3D backing store separately.
+let renderScale=1,frameCost=0,observed=0,settled=0;
+function adaptResolution(dt){
+  if(dt<=0||dt>.11)return;
+  frameCost+=dt;observed++;
+  if(observed<55)return;
+  const avg=frameCost/observed;
+  frameCost=observed=0;
+  const old=renderScale;
+  if(avg>.023){renderScale=Math.max(.7,renderScale-.15);settled=0}
+  else if(avg<.0179&&++settled>=6){renderScale=Math.min(1,renderScale+.15);settled=0}
+  if(old!==renderScale)resize();
+}
 function resize(){
-  renderer.setPixelRatio(Math.min(2,devicePixelRatio,1700/innerWidth));
+  renderer.setPixelRatio(Math.min(1.6,devicePixelRatio,1180/innerWidth,Math.sqrt(660000/(innerWidth*innerHeight)))*renderScale);
   renderer.setSize(innerWidth,innerHeight,false);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
@@ -30,7 +43,7 @@ function texture(id,uv=[1,1,0,0],light=false,instance=0){
     a.wrapS=a.wrapT=T.RepeatWrapping;
     a.repeat.fromArray(uv);
     a.offset.fromArray(uv,2);
-    a.anisotropy=2;
+    a.anisotropy=1;
     textureCache.set(key,a);
   }
   return textureCache.get(key);
@@ -47,7 +60,7 @@ function stageView(j){
     for(const key in paintCache){paintCache[key].dispose();delete paintCache[key]}
   }
   environment=new T.Group();
-  world.add(environment);
+  environment.stageIndex=j;world.add(environment);
   scene.background=new T.Color([0xf1ac6b,0xffcca4,0x89bad8,0x201622,0x92b38d,0xe89048][j]);
   const stage=window['stage'+j],nodes=makeStageRig(stage);
   for(const b of stage.draw){
@@ -98,6 +111,50 @@ for(const [k,tracks] of Object.entries(actors.clips)){
     return new Track(joint+'.'+field,frames.map(f=>f[0]),frames.flatMap(f=>f.slice(1)));
   }));
 }
+// Group skinned limbs by material. A joint can have several bind matrices,
+// so identify each palette entry by joint AND inverse bind transform.
+const palettes=new Map();
+function skinBatches(kind,nodes){
+  if(palettes.has(kind))return palettes.get(kind);
+  const groups=new Map();
+  for(const n of nodes){
+    const name=JSON.stringify(n.mat);
+    if(!groups.has(name))groups.set(name,[]);
+    groups.get(name).push(n);
+  }
+  const batches=[];
+  for(const group of groups.values()){
+    const ids=[],inv=[],palette=new Map(),parts=[],indices=[];
+    const attrs={position:[],normal:[],uv:[],skinIndex:[],skinWeight:[]};
+    for(const n of group){
+      const geo=shape(n.mesh),offset=attrs.position.length/3;
+      const remap=n.bones.map((id,i)=>{
+        const m=actors.meshes[n.mesh].bind[i],key=id+':'+m;
+        if(!palette.has(key)){
+          palette.set(key,ids.length);ids.push(id);inv.push(new T.Matrix4().set(...m));
+        }
+        return palette.get(key);
+      });
+      for(const [key,dst] of Object.entries(attrs)){
+        for(const v of geo.attributes[key].array)dst.push(key==='skinIndex'?remap[v]:v);
+      }
+      for(const v of geo.index.array)indices.push(offset+v);
+      // A broken piece moves rigidly with its dominant bone at impact.
+      const weights=new Float32Array(n.bones.length);
+      geo.attributes.skinIndex.array.forEach((b,i)=>weights[b]+=geo.attributes.skinWeight.array[i]);
+      const joint=remap[weights.indexOf(Math.max(...weights))];
+      parts.push({joint,geo});
+    }
+    const geometry=new T.BufferGeometry();
+    for(const [k,a] of Object.entries(attrs)){
+      const Type=k==='skinIndex'?Uint16Array:Float32Array;
+      geometry.setAttribute(k,new T.BufferAttribute(new Type(a),shape(group[0].mesh).attributes[k].itemSize));
+    }
+    geometry.setIndex(indices);
+    batches.push({geometry,mat:group[0].mat,ids,inv,parts});
+  }
+  palettes.set(kind,batches);return batches;
+}
 class Figure{
   constructor(kind){
     const joints={},skins=[];
@@ -109,21 +166,17 @@ class Figure{
         obj.quaternion.fromArray(n.q);
         obj.scale.fromArray(n.s);
       }
-      if(n.mesh){
-        const part=n.bones?new T.SkinnedMesh(shape(n.mesh),paint(n.mat)):new T.Mesh(shape(n.mesh),paint(n.mat));
-        if(n.bones){skins.push([part,n]);part.frustumCulled=false}
-        obj.add(part);
-      }
+      if(n.bones)skins.push(n);
+      else if(n.mesh)obj.add(new T.Mesh(shape(n.mesh),paint(n.mat)));
       for(const child of n.kids)obj.add(build(child));
       return obj;
     };
     this.root=build(actors.rigs[kind],true);
-    this.skeletons=skins.map(([part,n])=>{
-      const bones=n.bones.map(id=>joints[id]);
-      const inv=actors.meshes[n.mesh].bind.map(a=>new T.Matrix4().set(...a));
-      const sk=new T.Skeleton(bones,inv);
-      part.bind(sk,new T.Matrix4());
-      return sk;
+    this.skeletons=skinBatches(kind,skins).map(batch=>{
+      const part=new T.SkinnedMesh(batch.geometry,paint(batch.mat));
+      part.frustumCulled=false;part.pieces=batch.parts;
+      const sk=new T.Skeleton(batch.ids.map(id=>joints[id]),batch.inv);
+      part.bind(sk,new T.Matrix4());this.root.add(part);return sk;
     });
     world.add(this.root);
     this.mixer=new T.AnimationMixer(this.root);

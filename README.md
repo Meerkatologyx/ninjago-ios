@@ -6,11 +6,11 @@ An unofficial offline adaptation for iOS 15 and later. The build reads a local c
 
 Use landscape orientation. Hold left or right to run. Tap jump again in midair for a double jump. Move against a wall while airborne to climb it. Hold attack to swing a sword. Element pickups change the active ninja and give ranged attacks. Collect all four elements to reveal the golden bell. Ten ordinary pickups turn the player into Sensei Wu temporarily.
 
-Each stage opens with a four-second camera fly-in and its own sound cue. Tap anywhere during the fly-in to speed it up. On a new save the tutorial waits for movement, jump and attack before enemies spawn. Tap its skip button to play immediately.
+Each stage opens with a four-second camera fly-in and its own sound cue. Tap anywhere during the fly-in to speed it up. On a new save the tutorial highlights movement, jump and attack on the controls. Items and enemies appear after the tutorial. Tap its skip button to play immediately. Replay from the results screen skips the fly-in and keeps the stage music going.
 
 Use **Animations** on the stage menu to see ten additional clips. Switch moves with the arrows, tap the name to cycle through characters, or pause in the top right. The viewer is new. The original triggers for these clips are unknown.
 
-Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level points on damage, lives or speed. In a browser, arrow keys move, Space jumps, X attacks and Escape pauses.
+Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level points on damage, lives or speed. Each five segments earn one rank, up to three ranks per attribute. Existing 1.0.2 ranks are retained at their prior cost. In a browser, arrow keys move, Space jumps, X attacks and Escape pauses.
 
 | Arena | Bronze | Silver | Gold |
 | --- | ---: | ---: | ---: |
@@ -20,6 +20,12 @@ Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level point
 | Caves of Despair | 20 | 100 | 200 |
 | Tree Tops | 50 | 150 | 250 |
 | Temple of Light | 75 | 200 | 500 |
+
+## Performance and sound in 1.0.3
+
+The 3D view automatically reduces resolution during sustained slow frames. Choose **Options → 3D resolution → Low** to keep the lower setting. The HUD uses the native screen resolution in either mode. Limb meshes share a skeleton per material, spark bursts use one instanced draw, and pieces reuse their geometry after an enemy breaks apart. Physics runs at 60 steps per second with interpolation for rendering.
+
+The player preloads the short effects from the local IPA for Web Audio. Music, intro cues and short effects use the supplied audio. Gameplay footage informed the timing, camera framing, tutorial prompts and menu layout. No video or audio from the recording is bundled.
 
 ## What is preserved
 
@@ -50,3 +56,5 @@ For the optional packaged game tests install Python Playwright and Chromium, the
 Three.js is distributed under the MIT license. Its license is included with the bundled library. Original game assets and trademarks belong to their respective owners.
 
 To repeat the offline file-origin check, install Playwright WebKit with the required system libraries and run `python tools/test_offline.py`. This catches restrictions on loading textures from disk that a loopback server can hide. It runs WebKit on the development machine and does not verify device signing or installation.
+
+To compare renderer workloads in local WebKit, run `python tools/benchmark.py path/to/old.ipa build/FinalBattle-arm64.ipa` with locally built versions. Each scene has six enemies and a 48-spark burst. Reported frame times include a synchronous readback on the host. Device performance depends on the GPU, screen size and thermal conditions.

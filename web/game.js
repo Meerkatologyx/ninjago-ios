@@ -10,11 +10,15 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const saveKey='final-battle-v1';
 let save={xp:0,stats:[0,0,0],kills:[0,0,0,0,0,0],items:0,time:0,best:0,stage:0,music:true,sounds:true};
 try{Object.assign(save,JSON.parse(localStorage.getItem(saveKey)||'{}'))}catch{}
+// Retain ranks and the original point cost for already upgraded 1.0.2 saves.
+if(save.lowResolution){renderScale=.7;resize()}
+save.grades??=[0,0,0];
+save.spent??=save.stats.reduce((a,b)=>a+b,0);
 function persist(){try{localStorage.setItem(saveKey,JSON.stringify(save))}catch{}}
 function progress(){
   let xp=save.xp,level=1;
   while(xp>=level+9){xp-=level+9;level++}
-  return {level,xp,next:level+9,points:Math.max(0,level-1-save.stats.reduce((a,b)=>a+b,0))};
+  return {level,xp,next:level+9,points:Math.max(0,Math.min(level-1-save.spent,save.stats.reduce((n,v,i)=>n+(3-v)*5-save.grades[i],0)))};
 }
 function medal(j){return actors.levels[j].targets.filter(n=>save.kills[j]>=n).length}
 function unlocked(j){return !j||medal(j-1)>0}
@@ -25,13 +29,39 @@ const soundBank=new Map();
 let bgm=null;
 function music(track){
   if(bgm&&bgm.dataset.name!==track){bgm.pause();bgm=null}
-  if(!bgm){bgm=new Audio('Ninjago_'+track+'.mp3');bgm.dataset.name=track;bgm.loop=true;bgm.volume=.35}
+  if(!bgm){bgm=new Audio('Ninjago_'+track+'.mp3');bgm.dataset.name=track;bgm.loop=true;bgm.volume=track==='Battle_01'?.5:.7}
   if(save.music&&!document.hidden)bgm.play().catch(()=>{});else bgm.pause();
+}
+let audioCtx=null;
+const decoded=new Map(),voices=new Set();
+function primeEffects(){
+  if(audioCtx){if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});return}
+  if(!window.AudioContext)return;
+  try{audioCtx=new AudioContext()}catch{return}
+  audioCtx.resume().catch(()=>{});
+  const queue=Object.keys(cues);
+  function next(){
+    if(!queue.length)return;
+    const id=queue.shift(),buffer=unpack(cues[id],Uint8Array).buffer;
+    audioCtx.decodeAudioData(buffer).then(clip=>{
+      decoded.set(id,clip);delete cues[id];
+    }).catch(()=>{}).finally(()=>setTimeout(next,8));
+  }
+  next();
 }
 function sfx(id){
   if(!save.sounds||document.hidden)return;
-  if(!soundBank.has(id))soundBank.set(id,new Audio(id+'.wav'));
-  const a=soundBank.get(id);a.volume=.55;
+  const gain=id.startsWith('intro_')?.6:id.includes('footstep')?.35:id.endsWith('_attack')?.48:.7;
+  if(decoded.has(id)){
+    if(voices.size>=14){const first=voices.values().next().value;voices.delete(first);first.stop()}
+    const voice=audioCtx.createBufferSource(),level=audioCtx.createGain();
+    level.gain.value=gain;voice.buffer=decoded.get(id);
+    voice.connect(level);level.connect(audioCtx.destination);
+    voice.onended=()=>{voices.delete(voice);voice.disconnect();level.disconnect()};
+    voices.add(voice);voice.start();return;
+  }
+  if(!soundBank.has(id))soundBank.set(id,new Audio(cues[id]?'data:audio/wav;base64,'+cues[id]:id+'.wav'));
+  const a=soundBank.get(id);a.volume=gain;
   if(a.currentTime)a.currentTime=0;
   a.play().catch(()=>{});
 }
@@ -56,14 +86,30 @@ function billboard(image,size){
 const cube=new T.BoxGeometry(.13,.13,.13),sphere=new T.SphereGeometry(.25,10,7);
 
 const colors={};
-function fx(geometry,color,x,y,ttl,dx=0,dy=0,size=1){
-  const mat=colors[color]??=new T.MeshBasicMaterial({color,side:T.DoubleSide});
-  const obj=new T.Mesh(geometry,mat);world.add(obj);obj.position.set(x,y,-.45);
-  obj.scale.setScalar(size);run.effects.push({obj,ttl,dx,dy,size,life:ttl});
-  return obj;
+// One instanced draw for the entire pool of sparks.
+const sparks=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),128);
+sparks.instanceMatrix.setUsage(T.DynamicDrawUsage);
+sparks.frustumCulled=false;sparks.count=0;world.add(sparks);
+const particle=new T.Object3D(),sparkTint=new T.Color();
+function burst(x,y,color,count=10){
+  for(let i=0;i<count&&run.sparks.length<128;i++){
+    const life=.18+Math.random()*.31;
+    run.sparks.push({x,y,color,life,ttl:life,dx:(Math.random()-.5)*10,dy:Math.random()*8,size:.45+Math.random()*.6});
+  }
 }
-function burst(x,y,color,count=13){
-  for(let i=0;i<count;i++)fx(cube,color,x,y,.25+Math.random()*.38,(Math.random()-.5)*11,Math.random()*9,1+Math.random());
+function updateSparks(dt){
+  let n=0;
+  for(const e of run.sparks){
+    e.ttl-=dt;if(e.ttl<=0)continue;
+    e.x+=dt*e.dx;e.y+=dt*e.dy;e.dy-=21*dt;
+    particle.position.set(e.x,e.y,-.42);
+    particle.rotation.set(e.ttl*9,0,e.ttl*6);
+    particle.scale.setScalar(e.size*Math.min(1,e.ttl/e.life*2));
+    particle.updateMatrix();sparks.setMatrixAt(n,particle.matrix);
+    sparks.setColorAt(n,sparkTint.set(e.color));run.sparks[n++]=e;
+  }
+  run.sparks.length=sparks.count=n;
+  if(n){sparks.instanceMatrix.needsUpdate=true;sparks.instanceColor.needsUpdate=true}
 }
 function body(kind,x,y,hp){
   const figure=new Figure(kind);
@@ -72,9 +118,16 @@ function body(kind,x,y,hp){
   figure.root.scale.setScalar(boss?1.25:1);
   return actor;
 }
-function animate(a,dt){
+// Smooth the interval between fixed physics steps on variable-refresh screens.
+function renderPoint(a,t){
+  const smooth=a.prevX!==undefined&&Math.abs(a.prevX-a.x)<1&&Math.abs(a.prevY-a.y)<1;
+  a.rx=smooth?a.prevX+(a.x-a.prevX)*t:a.x;
+  a.ry=smooth?a.prevY+(a.y-a.prevY)*t:a.y;
+}
+function animate(a,dt,t=1){
+  renderPoint(a,t);
   const fig=a.figure,root=fig.root;
-  root.position.set(a.x,a.y+.03,a===run.p?-.12:.12);
+  root.position.set(a.rx,a.ry+.03,a===run.p?-.12:.12);
   root.rotation.y=a.face*Math.PI/2;
   root.visible=a.spin>0||a.inv<=0||Math.floor(a.inv*14)%3!==1;
   let motion='idle';
@@ -142,16 +195,17 @@ function spawnEnemy(){
 }
 function start(withIntro=true){
   clearRun();mode='play';pad.clear();wantsJump=queuedAttack=false;
-  stageView(selected);
+  if(environment?.stageIndex!==selected)stageView(selected);else stageTime=0;
   const stage=window['stage'+selected];
   const [x,y]=stage.PlayerRespawn[0];
-  run={stage,p:body('GRASS',x,y,2+save.stats[1]),enemies:[],items:[],effects:[],shots:[],respawn:[],
+  toastEnd=0;
+  run={stage,p:body('GRASS',x,y,2+save.stats[1]),enemies:[],items:[],sparks:[],effects:[],shots:[],respawn:[],
     wave:0,next:1.1,time:0,count:0,kills:0,scroll:0,special:0,got:new Set(),bell:false,shake:0,
     walls:stage.walls?[Math.min(...stage.walls)+.38,Math.max(...stage.walls)-.38]:[-12.2,12.2],
     cx:x,cy:y+1,firstMedal:medal(selected),startXP:save.xp,startLevel:progress().level};
   save.stage=selected;persist();
   run.loadAt=performance.now();
-  sfx('gui_start');
+  if(withIntro)bgm?.pause();
   if(withIntro)flyIn();else enterArena();
 }
 function clearRun(){
@@ -160,11 +214,12 @@ function clearRun(){
   for(let a of [run.p,...run.enemies])a.figure.remove();
   for(let a of [...run.items,...run.shots,...run.effects])world.remove(a.obj);
   if(run.shield)world.remove(run.shield);
-  for(const e of run.effects)if(e.part)e.obj.geometry.dispose();
+  sparks.count=0;
   run=null;
 }
 function physics(a,dx,dt,human){
   const g=run,old=a.y,airborne=!a.ground;
+  a.prevX=a.x;a.prevY=a.y;
   if(a.stun<=0)a.vx=dx;
   a.x=clamp(a.x+a.vx*dt,...g.walls);
   a.wall=human&&((a.x===g.walls[0]&&dx<0)||(a.x===g.walls[1]&&dx>0))&&!a.ground&&a.stun<=0;
@@ -271,7 +326,8 @@ function enemy(a,dt){
 function tick(dt){
   const g=run,p=g.p;
   g.time+=dt;save.time+=dt;
-  if(g.time>toastEnd)document.getElementById('toast').style.opacity=0;
+  if(g.lesson&&!g.hintShown&&g.time>=2){g.hintShown=true;tutorialStep()}
+  if(toastEnd&&g.time>toastEnd){document.getElementById('toast').style.opacity=0;toastEnd=0}
   if(g.special>0&&(g.special-=dt)<=0){change('GRASS');sfx('special_char_end')}
   if(!g.lesson&&g.time>=g.next&&g.enemies.length<9)spawnEnemy();
   let dir=Number(pad.has('right'))-Number(pad.has('left'));
@@ -288,13 +344,13 @@ function tick(dt){
     if(mode!=='play')return;
   }
   if((pad.has('attack')||queuedAttack)&&p.spin<=0&&p.cool<=0&&p.stun<=0){strike(p);queuedAttack=false}
-  if(g.special<=0&&p.spin<=0){
+  if(!g.lesson&&g.special<=0&&p.spin<=0){
     for(let i=g.items.length-1;i>=0;i--){
       let item=g.items[i];
       if(Math.abs(item.x-p.x)<.93&&Math.abs(item.y-p.y-.9)<1.35){g.items.splice(i,1);collect(item);break}
     }
     while(g.respawn.length&&g.respawn[0].time<g.time){
-      const {i}=g.respawn.shift();spawnItem(i,elements[Math.floor(Math.random()*4)]);sfx('element_pickup_spawn_short');
+      const {i}=g.respawn.shift();const choices=elements.filter(k=>k!==p.kind);spawnItem(i,choices[Math.floor(Math.random()*choices.length)]);sfx('element_pickup_spawn_short');
     }
   }
   g.shots=g.shots.filter(b=>{
@@ -312,38 +368,45 @@ function tick(dt){
   for(const a of g.enemies){enemy(a,dt);if(mode!=='play')return}
   g.effects=g.effects.filter(e=>{
     e.ttl-=dt;
-    if(e.ttl<=0){world.remove(e.obj);if(e.part)e.obj.geometry.dispose();return false}
+    if(e.ttl<=0){world.remove(e.obj);return false}
     e.obj.position.x+=e.dx*dt;e.obj.position.y+=e.dy*dt;
-    if(e.part||e.obj.geometry===cube){e.dy-=21*dt;e.obj.rotation.x+=dt*9;e.obj.rotation.z+=dt*6}
-    if(e.part)e.obj.position.z+=e.dz*dt;
-    e.obj.scale.setScalar(e.size*Math.min(1,e.ttl/e.life*2));
+    e.dy-=21*dt;e.obj.rotation.x+=dt*9;e.obj.rotation.z+=dt*6;
+    e.obj.position.z+=e.dz*dt;
+    e.obj.scale.copy(e.size).multiplyScalar(Math.min(1,e.ttl/e.life*2));
     return true;
   });
   g.shake=Math.max(0,g.shake-dt);
 }
-function view(dt){
-  moveStage(dt);
+function view(dt,alpha=1){
+  moveStage(dt);updateSparks(dt);
   const g=run,p=g.p;
-  for(let a of [p,...g.enemies])animate(a,dt);
+  animate(p,dt,alpha);
+  for(const e of g.enemies){
+    const visible=Math.abs(e.x-p.x)<camera.aspect*7+5&&Math.abs(e.y-p.y)<12;
+    e.figure.root.visible=visible;
+    if(visible)animate(e,dt,alpha);
+  }
   for(let i of g.items){
     i.obj.position.y=i.y+.14*Math.sin(g.time*3+i.x);
     if(i.kind==='GOLD')i.obj.rotation.y=g.time*2;
   }
-  const distance=clamp(30/camera.aspect,14,20);
-  const mid=(g.walls[0]+g.walls[1])/2,range=Math.max(0,mid-g.walls[0]-distance*camera.aspect*.33);
+  // The reference keeps the player about one sixth of the picture high.
+  const distance=clamp(16.2/camera.aspect,10.8,13.4);
+  const mid=(g.walls[0]+g.walls[1])/2,range=Math.max(0,mid-g.walls[0]-distance*camera.aspect*.21);
   const ease=1-Math.exp(-6*dt);
-  g.cx+=(clamp(p.x+p.face*.8,mid-range,mid+range)-g.cx)*ease;
-  g.cy+=(Math.max(p.y+1.65,4.7)-g.cy)*ease;
-  const settle=Math.min(1,g.time/.78);
+  g.cx+=(clamp(p.rx+p.face*.32,mid-range,mid+range)-g.cx)*ease;
+  g.cy+=(Math.max(p.ry+1.15,1.4)-g.cy)*ease;
+  const settle=Math.min(1,g.time/.92);
   const blend=settle*settle*(3-2*settle);
   const [sx,sy]=g.stage.PlayerRespawn[0];
-  camera.position.set(sx+(g.cx-sx)*blend+g.shake*(Math.random()-.5),sy+(g.cy+2.3-sy)*blend,25+(distance-25)*blend);
+  camera.position.set(sx+(g.cx-sx)*blend+g.shake*(Math.random()-.5),sy+(g.cy+.35-sy)*blend,25+(distance-25)*blend);
   const focus=new T.Vector3(camera.position.x,sy+(g.cy-sy)*blend,0);
   if(g.shield){
     const zoom=Math.sin(Math.PI*clamp(p.spin/motions.spin.duration,0,1));
-    g.shield.position.set(p.x,p.y+1,-.1);
+    g.shield.visible=p.kind==='SENSEI'||zoom>0;
+    g.shield.position.set(p.rx,p.ry+1,-.1);
     g.shield.scale.setScalar(2.35+.12*Math.sin(g.time*6)+zoom*.32);
-    camera.position.lerp(new T.Vector3(p.x,p.y-1.8,distance*.54),zoom);
+    camera.position.lerp(new T.Vector3(p.rx,p.ry-1.8,distance*.65),zoom);
     focus.lerp(g.shield.position,zoom);
   }
   camera.lookAt(focus);
@@ -356,10 +419,11 @@ function frame(now){
   if(mode==='gallery'&&!document.hidden)galleryView(dt);
   if(mode==='intro'&&!document.hidden){introView(Math.min(.5,elapsed));acc=0}
   if(mode==='play'&&!document.hidden){
+    if(run.time>1&&!save.lowResolution)adaptResolution(elapsed);
     const step=run.special>0&&run.p.spin>0?dt*.2:dt;
     acc+=step;
     while(acc>=1/60&&mode==='play'){tick(1/60);acc-=1/60}
-    view(step);
+    view(step,acc*60);
   }else acc=0;
   requestAnimationFrame(frame);
 }

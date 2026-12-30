@@ -11,16 +11,21 @@ function flyIn(){
   const [x,y,z,w]=cam.q;
   g.introRotation=new T.Euler().setFromQuaternion(new T.Quaternion(-x,-y,z,w),'YXZ');
   ui.innerHTML='<button id="fly" data-action="fast" aria-label="Speed up intro"><span>'+imageTag('skipIcon')+'</span></button>';
+  ui.querySelector('#fly').insertAdjacentHTML('beforeend','<div id="loading">'+imageTag('ninjagoTitleLogo')+
+    '<div>'+imageTag('loaderBgCircle')+imageTag('loaderWheel4')+'</div></div>');
   introView(0);
 }
 function introView(dt){
   const g=run;
   // Wait for the local textures before starting either the camera or its cue.
   if(!g.started){
+    if(performance.now()-g.loadAt<690)return;
     if(![...textureCache.values()].every(t=>t.image?.width)&&performance.now()-g.loadAt<3500)return;
+    document.querySelector('#loading')?.remove();
     g.started=true;sfx(g.stage.intro.sound);dt=0;
   }
   g.introTime=Math.min(4,g.introTime+dt*g.introSpeed);
+  if(g.introTime>=3.25&&!g.musicStarted){g.musicStarted=true;music('Battle_01')}
   const f=Math.pow((1-Math.cos(Math.PI*g.introTime/4))*.5,2);
   const {p:[x,y,z],hump}=g.stage.intro, rot=g.introRotation;
   const [px,py]=g.stage.PlayerRespawn[0];
@@ -38,11 +43,13 @@ function enterArena(){
   if(g.introSpeed>1)soundBank.get(g.stage.intro.sound)?.pause();
   camera.fov=47;camera.updateProjectionMatrix();
   mode='play';g.p.figure.root.visible=true;
-  for(let i=0;i<g.stage.ElementSpawner.length;i++)spawnItem(i,elements[(i+selected)%4]);
+
   showHUD();music('Battle_01');
   if(save.learned===undefined&&save.time===0)save.learned=false;
-  if(save.learned===false){g.lesson=1;tutorialStep()}
-  else toast(actors.levels[selected].name,1.5);
+  if(save.learned===false)g.lesson=1;
+  else enableItems();
+  sfx('pickup_green_blade');
+  burst(g.p.x,g.p.y+1,heroes.GRASS[3],18);
   animate(g.p,.12);view(0);
 }
 function makeStageRig(stage){
@@ -146,26 +153,34 @@ function medalFX(rank){
   sheetFX(tag,'newMedalAtlas');
   setTimeout(()=>tag.remove(),1700);
 }
+function enableItems(){
+  const next=elements.slice();
+  for(let i=0;i<run.stage.ElementSpawner.length;i++){
+    if(!next.length)next.push(...elements);
+    spawnItem(i,next.splice(Math.floor(Math.random()*next.length),1)[0]);
+  }
+}
 function tutorialStep(){
   document.getElementById('lesson')?.remove();
-  if(!run?.lesson)return;
-  const info=[null,['Run','left','right'],['Jump','jump'],['Attack','attack']][run.lesson];
+  document.querySelectorAll('.hint').forEach(e=>e.classList.remove('hint'));
+  if(!run?.lesson||!run.hintShown)return;
+  const keys=[null,['left','right'],['jump'],['attack']][run.lesson];
+  for(const key of keys)document.querySelector('[data-key="'+key+'"]').classList.add('hint');
   const panel=document.createElement('div');
   panel.id='lesson';
-  panel.innerHTML='<span>'+info.slice(1).map(k=>imageTag('iOs_'+k)).join('')+'</span><strong>'+info[0]+'</strong>'+
-    '<button data-action="dismiss" aria-label="Skip tutorial">'+imageTag('skipIcon')+'</button>';
+  panel.innerHTML='<button data-action="dismiss" aria-label="Skip tutorial">'+imageTag('skipIcon')+'</button>';
   document.getElementById('hud').appendChild(panel);
 }
 function finishLesson(){
-  if(!run)return;
-  run.lesson=0;run.next=run.time+1.1;save.learned=true;persist();tutorialStep();
+  if(!run?.lesson)return;
+  run.lesson=0;run.next=run.time+1.1;save.learned=true;persist();tutorialStep();enableItems();
 }
 function teach(k){
   if(!run?.lesson||mode!=='play')return;
   if((run.lesson===1&&(k==='left'||k==='right'))||(run.lesson===2&&k==='jump')||
      (run.lesson===3&&k==='attack')){
     if(run.lesson===3)finishLesson();
-    else{run.lesson++;tutorialStep()}
+    else{run.lesson++;run.hintShown=true;tutorialStep()}
   }
 }
 
@@ -231,7 +246,14 @@ function projectile(p,dir){
     color:kind==='EARTH'?0xbcffff:kind==='LIGHTNING'||kind==='FIRE'?0xffffff:heroes[kind][3],
     map:image?texture(image):null,transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending
   });
-  if(kind==='EARTH'){
+  if(kind==='GOLD'){
+    const glow=shotMaterials.goldRing??=new T.MeshBasicMaterial({color:0xffbd18,
+      transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
+    for(const scale of [1,1.5]){
+      const ring=new T.Mesh(shockRing,glow);
+      ring.scale.setScalar(scale);obj.add(ring);
+    }
+  }else if(kind==='EARTH'){
     const ring=new T.Mesh(shockRing,mat);
     ring.rotation.x=Math.PI*.5;ring.position.y=-.86;obj.add(ring);
   }else{
@@ -249,7 +271,9 @@ function projectile(p,dir){
 }
 function animateShot(b){
   const part=b.obj.children[0];
-  if(b.kind==='LIGHTNING'){
+  if(b.kind==='GOLD'){
+    b.obj.scale.setScalar(.6+Math.min(.9,(1.1-b.life)*4));
+  }else if(b.kind==='LIGHTNING'){
     const length=Math.min(6,(1.1-b.life)*18);
     part.position.x=-b.dir*length*.48;
     part.scale.set(length,Math.sin(b.life*58)>0?2.5:-2,1);
@@ -257,26 +281,37 @@ function animateShot(b){
   else part.rotation.z=b.life*9;
 }
 
-// Bake the last posed mesh of each piece, preserving its UVs and material.
-// Only the temporary geometry is owned by the debris system.
+// Share each rigid fragment across defeats. Never read back skinned vertices
+// or allocate and upload new vertex buffers during a hit.
+const fragments=new Map(),mirrorZ=new T.Matrix4().makeScale(1,1,-1);
 function scatter(a){
-  const root=a.figure.root,v=new T.Vector3();
+  const root=a.figure.root;
   root.position.set(a.x,a.y,.12);
   root.updateWorldMatrix(true,true);
-  root.traverse(part=>{
-    if(!part.isMesh||run.effects.length>260)return;
-    const source=part.geometry,geo=new T.BufferGeometry();
-    const pos=new T.BufferAttribute(new Float32Array(source.attributes.position.count*3),3);
-    for(let i=0;i<pos.count;i++){
-      part.getVertexPosition(i,v).applyMatrix4(part.matrixWorld);
-      pos.setXYZ(i,v.x,v.y,-v.z);
+  function eject(source,material,transform){
+    if(run.effects.length>=125)return;
+    if(!fragments.has(source)){
+      const geo=source.clone();
+      geo.computeBoundingBox();
+      const pivot=geo.boundingBox.getCenter(new T.Vector3());
+      geo.center();fragments.set(source,{geo,pivot});
     }
-    geo.setAttribute('position',pos);geo.setAttribute('uv',source.attributes.uv.clone());
-    geo.setIndex(source.index.clone());geo.computeVertexNormals();geo.computeBoundingBox();
-    const obj=new T.Mesh(geo,part.material);
-    geo.boundingBox.getCenter(obj.position);geo.center();world.add(obj);
-    const life=.7+Math.random()*.48;
-    run.effects.push({obj,life,ttl:life,part:true,size:1,dx:a.vx*.48+(Math.random()-.5)*10,
+    const {geo,pivot}=fragments.get(source);
+    const obj=new T.Mesh(geo,material);
+    obj.matrix.multiplyMatrices(mirrorZ,transform);
+    obj.matrix.decompose(obj.position,obj.quaternion,obj.scale);
+    obj.position.copy(pivot).applyMatrix4(obj.matrix);
+    world.add(obj);
+    const life=.7+Math.random()*.45;
+    run.effects.push({obj,life,ttl:life,part:true,size:obj.scale.clone(),dx:a.vx*.48+(Math.random()-.5)*10,
       dy:3+Math.random()*7,dz:Math.random()*4-2});
+  }
+  const matrix=new T.Matrix4();
+  root.traverse(part=>{
+    if(!part.isMesh)return;
+    if(!part.pieces)return eject(part.geometry,part.material,part.matrixWorld);
+    const sk=part.skeleton;
+    for(const {joint,geo} of part.pieces)
+      eject(geo,part.material,matrix.multiplyMatrices(sk.bones[joint].matrixWorld,sk.boneInverses[joint]));
   });
 }

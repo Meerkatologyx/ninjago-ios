@@ -39,6 +39,12 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         assert page.evaluate(expr), (expr,errors)
     check('mode==="title" && !!document.querySelector("#intro")')
     press('menu')
+    press('options')
+    press('resolution')
+    check('save.lowResolution && renderScale===.7')
+    press('resolution')
+    check('!save.lowResolution && renderScale===1')
+    press('back')
     press('clips')
     check('mode==="gallery" && galleryClips.length===10')
     press('clipNext')
@@ -58,7 +64,7 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     wait("mode==='play' && run.p.ground")
     check('''Array.from(document.querySelectorAll('[data-key]')).length===4 &&
         Array.from(document.querySelectorAll('[data-key]')).every(b=>
-         b.firstChild.getAttribute('src')===b.dataset.key+'.png' && Number(getComputedStyle(b).opacity)<0.5)''')
+         b.firstChild.getAttribute('src')===b.dataset.key+'.png' && (b.classList.contains('hint')||Number(getComputedStyle(b).opacity)<0.5))''')
     check('document.querySelectorAll(".hearts img").length===run.p.hp')
     check('run.lesson===1')
     page.locator('[data-key=right]').tap()
@@ -79,9 +85,8 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         return mode==='results'&&run.p.hp===0;
     }""")
     press('play')
-    wait("run.started")
-    page.evaluate("if(mode==='intro')action('fast')")
-    wait("mode==='play' && run.p.ground")
+    check("mode==='play' && !run.introTime")
+    wait("run.p.ground")
     check("""() => {
         start(false);
         for(let i=0;i<5;i++){
@@ -106,6 +111,8 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         if(!run.bell)return false;
         collect(run.items.pop());view(.1);
         if(run.p.kind!=='GOLD')return false;
+        strike(run.p);
+        if(run.shots.filter(s=>s.kind==='GOLD'&&s.obj.children.length===2).length!==2)return false;
         run.scroll=9;collect(run.items.pop());view(.1);
         return run.p.kind==='SENSEI'&&run.scroll===0&&!!run.shield&&run.special===15;
     }""")
@@ -114,7 +121,9 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     press('menu')
     press('upgrade')
     press('buy0')
-    check('save.stats[0]===1')
+    check('save.stats[0]===0 && save.grades[0]===1')
+    page.evaluate("xp(100);for(let i=0;i<4;i++)action('buy0')")
+    check('save.stats[0]===1 && save.grades[0]===0')
     page.reload()
     check('save.stats[0]===1 && save.kills[0]===5')
     for j in range(6):

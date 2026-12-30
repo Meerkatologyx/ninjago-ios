@@ -2,7 +2,7 @@
 from pathlib import Path
 from shutil import copyfile
 from subprocess import run
-import os, platform, plistlib, sys, zipfile, stat
+import base64, json, os, platform, plistlib, sys, zipfile, stat
 
 root=Path('build')
 www=root/'www'
@@ -43,7 +43,7 @@ else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
 info=dict(CFBundleIdentifier='org.meerkatologyx.finalbattle',CFBundlePackageType='APPL',
           CFBundleName='FinalBattle',CFBundleExecutable='FinalBattle',CFBundleDisplayName='Ninjago',
-          CFBundleVersion='3',CFBundleShortVersionString='1.0.2',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleVersion='4',CFBundleShortVersionString='1.0.3',CFBundleInfoDictionaryVersion='6.0',
           CFBundleDevelopmentRegion='en',CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,
           MinimumOSVersion='15.0',UIDeviceFamily=[1,2],UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=orient,UIRequiresFullScreen=True,UILaunchScreen={},
@@ -68,6 +68,7 @@ images.update(e+'_'+state for e in ('earth','lightning','fire','ice') for state 
 images.update('''left right attack jump goldenBell characterHUDPanel characterNameBGslice characterHUDswirl
 holsterBG scrollBarFull scrollOn scrollOff xpBar xpBarHoleFill earthLogo fireLogo iceLogo lightningLogo'''.split())
 images.update('sparklesAtlas newMedalAtlas upgradePip fullUpgradeBar iOs_attack iOs_jump iOs_left iOs_right skipIcon'.split())
+images.update('ninjagoTitleLogo loaderWheel4 loaderBgCircle blueSpeed blueDamage blueLife senseiWuStand characterUpgradeNinjas'.split())
 images.update('digit'+str(d) for d in range(10))
 images.update('name'+k for k in ('GRASS','FIRE','EARTH','LIGHTNING','ICE','SENSEI','GOLD'))
 images.update('level'+str(i+1) for i in range(6))
@@ -86,7 +87,14 @@ resources={'sheets.js','motion.js','Three-LICENSE.txt','three.min.js','textures.
            'ui.js','game.js','render.js','Ninjago_Battle_01.mp3','Ninjago_Theme_02.mp3'}
 resources.update('stage'+str(i)+'.js' for i in range(6))
 resources.update(i+'.png' for i in images)
-resources.update(i+'.wav' for i in sounds)
+# File-origin WebKit cannot fetch WAV bytes using XHR. Preload short cues
+# for Web Audio without making a separate HTML media player per sound.
+sounds.add('pickup_green_blade')
+clips={i:base64.b64encode((www/(i+'.wav')).read_bytes()).decode()
+       for i in sorted(sounds) if not i.startswith('intro_')}
+(www/'sounds.js').write_text('window.cues='+json.dumps(clips,separators=(',',':'))+';')
+resources.add('sounds.js')
+resources.update(i+'.wav' for i in sounds if i.startswith('intro_'))
 prefix='Payload/FinalBattle.app/'
 with zipfile.ZipFile(root/'FinalBattle-arm64.ipa','w',zipfile.ZIP_DEFLATED) as z:
     for path in (binary,root/'Info.plist'):z.write(path,prefix+path.name)
