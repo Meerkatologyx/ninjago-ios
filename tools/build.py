@@ -43,7 +43,7 @@ else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
 info=dict(CFBundleIdentifier='org.meerkatologyx.finalbattle',CFBundlePackageType='APPL',
           CFBundleName='FinalBattle',CFBundleExecutable='FinalBattle',CFBundleDisplayName='Ninjago',
-          CFBundleVersion='1',CFBundleShortVersionString='1.0',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleVersion='2',CFBundleShortVersionString='1.0.1',CFBundleInfoDictionaryVersion='6.0',
           CFBundleDevelopmentRegion='en',CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,
           MinimumOSVersion='15.0',UIDeviceFamily=[1,2],UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=orient,UIRequiresFullScreen=True,UILaunchScreen={},
@@ -65,7 +65,10 @@ musicIcon ninjagoTitle optionsIcon pauseButtonBG pauseButtonIcon playIcon replay
 silverIcon soundIcon speedIconMain statisticsIcon upgradeCharacterIcon'''.split())
 images.update(x+'profileHUD' for x in ['greenLloydi','goldenLloyd','senseiWu','jay','kai','zane','cole'])
 images.update(e+'_'+state for e in ('earth','lightning','fire','ice') for state in ('active','inactive'))
-images.update('iOs_'+c for c in ('attack','jump','left','right'))
+images.update('''left right attack jump goldenBell characterHUDPanel characterNameBGslice characterHUDswirl
+holsterBG scrollBarFull scrollOn scrollOff xpBar xpBarHoleFill earthLogo fireLogo iceLogo lightningLogo'''.split())
+images.update('digit'+str(d) for d in range(10))
+images.update('name'+k for k in ('GRASS','FIRE','EARTH','LIGHTNING','ICE','SENSEI','GOLD'))
 images.update('level'+str(i+1) for i in range(6))
 sounds=set('''enemy_attack_01 enemy_spawn_short garmadon_take_hit_01 gold_bell_appears gui_level_up
 gui_navigate gui_select gui_spend_point gui_start level_up pickup_earth_blade pickup_fire_blade

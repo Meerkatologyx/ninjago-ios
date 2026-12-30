@@ -45,17 +45,38 @@ function help(){
 function options(){
   dialog('Options','<div class="row">'+button('music','Music '+(save.music?'on':'off'),'musicIcon')+button('sounds','Sound '+(save.sounds?'on':'off'),'soundIcon')+'</div>',button('back','Back','backIcon'));
 }
+function titleScreen(){
+  mode='title';
+  ui.innerHTML='<main id="intro">'+imageTag('ninjagoTitle')+
+    '<div class="introRail"><button data-action="menu" aria-label="Start">'+imageTag('playIcon')+'</button></div></main>';
+}
 function showHUD(){
-  const c=(key)=>'<button data-key="'+key+'" aria-label="'+key+'">'+imageTag('iOs_'+key)+'</button>';
-  ui.innerHTML='<div id="hud"><div id="panel" class="row"></div><div id="powers"></div><button id="pause" aria-label="Pause" class="icon" data-action="pause">'+imageTag('pauseButtonIcon')+
-    '</button><div class="pad row">'+c('left')+c('right')+'</div><div class="pad right row">'+c('attack')+c('jump')+'</div><div id="toast"></div></div>';
+  const c=key=>'<button data-key="'+key+'" aria-label="'+key+'">'+imageTag(key)+'</button>';
+  ui.innerHTML='<div id="hud"><div id="panel"></div><div id="powers"></div>'+
+    '<button id="pause" aria-label="Pause" data-action="pause">'+imageTag('pauseButtonBG')+imageTag('pauseButtonIcon')+'</button>'+
+    '<div class="pad row">'+c('left')+c('right')+'</div><div class="pad right row">'+c('attack')+c('jump')+'</div><div id="toast"></div></div>';
   hud();
 }
+function digits(n,cls){
+  return '<span class="digits '+cls+'" aria-label="'+n+'">'+Array.from(String(n),d=>imageTag('digit'+d)).join('')+'</span>';
+}
 function hud(){
-  const p=run.p;
-  document.querySelector('#panel').innerHTML=imageTag(heroes[p.kind][1]+'profileHUD')+'<div id="score"><div>'+
-    Array.from({length:2+save.stats[1]},(_,i)=>imageTag(i<p.hp?'hudHeart':'emptyHeart')).join('')+'</div><span>'+imageTag('enemiesDefeatedIcon')+' '+run.kills+'</span></div>';
-  document.querySelector('#powers').innerHTML='<div>'+elements.map(k=>imageTag(k.toLowerCase()+(run.got.has(k)?'_active':'_inactive'))).join('')+'</div><div class="bar"><div style="width:'+run.scroll*10+'%"></div></div>';
+  const p=run.p,info=progress();
+  const badge={GRASS:'LloydLeafIcon',GOLD:'goldenBell',SENSEI:'scrollOff'}[p.kind]||p.kind.toLowerCase()+'_active';
+  const hearts=Array.from({length:2+save.stats[1]},(_,i)=>imageTag(i>=2+save.stats[1]-p.hp?'hudHeart':'emptyHeart')).join('');
+  document.getElementById('panel').innerHTML=
+    imageTag('characterHUDPanel','plate')+imageTag(heroes[p.kind][1]+'profileHUD','face')+
+    '<div class="ribbon"></div>'+imageTag('characterHUDswirl','flourish')+
+    imageTag(badge,'badge '+p.kind)+'<img class="name" src="name'+p.kind+'.png" alt="'+heroes[p.kind][0]+'">'+
+    '<div class="experience"><div style="width:'+info.xp/info.next*100+'%"></div></div>'+
+    digits(info.level,'current')+digits(info.level+1,'next')+digits(run.kills,'kills')+
+    '<div class="hearts" aria-label="'+p.hp+' health">'+hearts+'</div>';
+  const sensei=p.kind==='SENSEI';
+  const fill=sensei?1:run.scroll/10;
+  document.getElementById('powers').innerHTML=imageTag('holsterBG','wheel')+
+    '<div class="meter" style="--fill:'+fill*145+'deg"></div>'+
+    imageTag(sensei?'scrollOn':'scrollOff','scroll')+
+    elements.map(k=>imageTag(k.toLowerCase()+(run.got.has(k)?'_active':'_inactive'),k)).join('');
 }
 function pause(){
   if(!run)return;
@@ -148,5 +169,5 @@ document.addEventListener('visibilitychange',()=>{
   else if(mode==='menu'&&bgm)music('Theme_02');
 });
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode==='play')pause()});
-choose();
+titleScreen();
 addEventListener('resize',()=>{if(mode==='play'&&innerHeight>innerWidth)pause()});

@@ -21,6 +21,7 @@ with TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
             assert monotonic()<limit,(condition,errors)
             page.wait_for_timeout(75)
 
+    page.locator('[data-action=menu]').tap()
     page.locator('[data-action=play]').last.tap()
     wait('run.p.ground && renderer.info.render.triangles>100')
     wait('Object.keys(spriteCache).length===4 && Object.values(spriteCache).every(s=>s.map.image?.width>0)')

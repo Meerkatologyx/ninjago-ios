@@ -30,12 +30,18 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         page.locator('[data-action="'+action+'"]').last.tap()
     def check(expr):
         assert page.evaluate(expr), (expr,errors)
+    check('mode==="title" && !!document.querySelector("#intro")')
+    press('menu')
     press('next')
     press('locked')
     check('document.body.innerText.includes("0 / 5")')
     press('back')
     press('prev')
     press('play')
+    check('''Array.from(document.querySelectorAll('[data-key]')).length===4 &&
+        Array.from(document.querySelectorAll('[data-key]')).every(b=>
+         b.firstChild.getAttribute('src')===b.dataset.key+'.png' && Number(getComputedStyle(b).opacity)<0.5)''')
+    check('document.querySelectorAll(".hearts img").length===run.p.hp')
     page.locator('[data-key=jump]').tap()
     page.wait_for_function('run.p.y>8')
     page.locator('[data-key=attack]').tap()
@@ -65,7 +71,8 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         for(let k of elements){
             let i=run.items.findIndex(b=>b.kind===k);
             collect(run.items.splice(i,1)[0]);view(0.1);
-            if(run.p.kind!==k)return false;
+            if(run.p.kind!==k || !document.querySelector('#panel .name').src.endsWith('name'+k+'.png') ||
+               !document.querySelector('#powers .'+k).src.endsWith(k.toLowerCase()+'_active.png'))return false;
         }
         if(!run.bell)return false;
         collect(run.items.pop());view(.1);

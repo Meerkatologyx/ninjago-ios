@@ -108,7 +108,9 @@ for f in [S,R]:
 texts={x.read().m_Name:x.read().m_Script for f in [S,R] for x in objects(f,'TextAsset')}
 levels=[dict(name=x.get('value').title(),targets=[int(c.get('value')) for c in x])
         for x in ET.fromstring(texts['LevelData'])[0]]
-for i in [31,48,60,72,74,77,46,73]:
+# controls_MOVE and controls_ATTACKJUMP reference the round glyphs.
+# The iOs_ textures belong to the animated help tabs.
+for i in [27,31,41,47,50,57,77,73]:
     a=read(S,i)
     im=a.image
     if i==77:im=im.crop(im.getbbox())
@@ -121,6 +123,28 @@ for i in [33,44,61]:
         x,y,w,h=map(int,(x,y,w,h))
         if re.fullmatch(r'\w+',name):
             im.crop((x,y,x+w,y+h)).save(out/(name+'.png'))
+# Decode the original packed distance-field font for the gameplay labels.
+atlas=read(S,54).image
+chars={chr(int(c.get('id'))):c for c in ET.fromstring(texts['bebasNeue_distance']).find('chars')}
+def hud_label(label,colour,filename):
+    alpha=Image.new('L',(960,155))
+    pen=24
+    for glyph in label:
+        c=chars[glyph]
+        x,y,w,h,dx,dy,advance=[round(float(c.get(k))) for k in ('x','y','width','height','xoffset','yoffset','xadvance')]
+        channel={'1':'B','2':'G','4':'R','8':'A'}[c.get('chnl')]
+        mask=atlas.crop((x,y,x+w,y+h)).getchannel(channel).point(lambda v:(v-121)*20)
+        alpha.paste(255,(pen+dx,dy),mask)
+        pen+=advance+2
+    alpha=alpha.crop(alpha.getbbox())
+    rgba=Image.new('RGBA',alpha.size,colour)
+    rgba.putalpha(alpha)
+    rgba.save(out/(filename+'.png'))
+for digit in '0123456789':
+    hud_label(digit,'white','digit'+digit)
+for tag,display_name in dict(GRASS='LLOYD',FIRE='KAI',EARTH='COLE',LIGHTNING='JAY',ICE='ZANE',SENSEI='SENSEI WU',GOLD='GOLDEN LLOYD').items():
+    tint=dict(GRASS="#b9ef61",ICE="#c2faff",LIGHTNING="#5bcdfb",FIRE="#ff7959",EARTH="#f2da4e")
+    hud_label(display_name,tint.get(tag,"#f6d485"),"name"+tag)
 print('Rigs',list(rigs),'Clips',list(clips))
 bell=node(read(S,2735))
 write('actors',dict(bell=bell,rigs=rigs,meshes=meshes,clips=clips,levels=levels))
