@@ -44,3 +44,5 @@ The GitHub Actions workflow builds only the native host with Xcode and checks a 
 For the optional packaged game tests install Python Playwright and Chromium, then run `python tools/test_game.py`. The test serves the unpacked web payload on loopback, checks controls and progression, and captures the six stages under `build/`. It does not install the IPA.
 
 Three.js is distributed under the MIT license. Its license is included with the bundled library. Original game assets and trademarks belong to their respective owners.
+
+To repeat the offline file-origin check, install Playwright WebKit with the required system libraries and run `python tools/test_offline.py`. This catches restrictions on loading textures from disk that a loopback server can hide. It runs WebKit on the development machine and does not verify device signing or installation.

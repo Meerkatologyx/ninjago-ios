@@ -48,7 +48,7 @@ function xp(n){
 const spriteCache={};
 function billboard(image,size){
   if(!spriteCache[image]){
-    const tex=loader.load(image+'.png');tex.colorSpace=T.SRGBColorSpace;
+    const tex=loader.load(textures[image]);tex.colorSpace=T.SRGBColorSpace;
     spriteCache[image]=new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false});
   }
   const obj=new T.Sprite(spriteCache[image]);obj.scale.setScalar(size);world.add(obj);return obj;

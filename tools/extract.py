@@ -211,4 +211,8 @@ for j in range(6):
                                   v=encode(np.concatenate([x[0] for x in batches])),ix=encode(ix,'<I')))
     print('Arena',j+1,'has',len(stage['floors']),'floors and',len(stage['wave']),'enemy entries')
     write('stage'+str(j),stage)
+# Local file origins cannot supply CORS images to WebGL in WKWebView.
+for element in ['earth','fire','ice','lightning']:
+    tag=element+'_active'
+    tex[tag]='data:image/png;base64,'+base64.b64encode((out/(tag+'.png')).read_bytes()).decode()
 write('textures',tex)
