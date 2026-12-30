@@ -149,3 +149,4 @@ document.addEventListener('visibilitychange',()=>{
 });
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode==='play')pause()});
 choose();
+addEventListener('resize',()=>{if(mode==='play'&&innerHeight>innerWidth)pause()});

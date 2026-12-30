@@ -2,7 +2,7 @@
 from pathlib import Path
 from shutil import copyfile
 from subprocess import run
-import os, platform, plistlib, sys, zipfile
+import os, platform, plistlib, sys, zipfile, stat
 
 root=Path('build')
 www=root/'www'
@@ -34,7 +34,10 @@ exports:
     run([sys.executable,'-m','ziglang','cc','-target','aarch64-ios.15.0','-fobjc-arc','-Os','-c','native/main.m','-o',root/'mobile.o'],check=True)
     run([os.environ.get('LD64','ld64.lld-19'),'-arch','arm64','-platform_version','ios','15.0','18.0','-pie','-no_adhoc_codesign','-o',binary,root/'mobile.o',*paths],check=True)
 
-if platform.system()=='Darwin':
+if os.getenv('IOS_HOST'):
+    copyfile(os.environ['IOS_HOST'],binary)
+    assert binary.read_bytes()[:8]==bytes.fromhex('cffaedfe0c000001')
+elif platform.system()=='Darwin':
     run(['xcrun','--sdk','iphoneos','clang','-target','arm64-apple-ios15.0','-Os','-fobjc-arc','native/main.m','-framework','Foundation','-framework','UIKit','-framework','WebKit','-o',binary],check=True)
 else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
@@ -54,10 +57,33 @@ copyfile(three/'build/three.min.js',www/'three.min.js')
 copyfile(three/'LICENSE',www/'Three-LICENSE.txt')
 for path in Path('web').iterdir():
     if path.is_file():copyfile(path,www/path.name)
+binary.chmod(0o755)
+# Package only runtime resources. Keep unrelated files and unused media out.
+images=set('''LloydLeafIcon arrowIcon backIcon bronzeIcon damageIconMain emptyHeart
+enemiesDefeatedIcon goldMedal helpIcon hudHeart lifeIconMain lockedIcon lvlSelectBackdrop
+musicIcon ninjagoTitle optionsIcon pauseButtonBG pauseButtonIcon playIcon replayIcon
+silverIcon soundIcon speedIconMain statisticsIcon upgradeCharacterIcon'''.split())
+images.update(x+'profileHUD' for x in ['greenLloydi','goldenLloyd','senseiWu','jay','kai','zane','cole'])
+images.update(e+'_'+state for e in ('earth','lightning','fire','ice') for state in ('active','inactive'))
+images.update('iOs_'+c for c in ('attack','jump','left','right'))
+images.update('level'+str(i+1) for i in range(6))
+sounds=set('''enemy_attack_01 enemy_spawn_short garmadon_take_hit_01 gold_bell_appears gui_level_up
+gui_navigate gui_select gui_spend_point gui_start level_up pickup_earth_blade pickup_fire_blade
+pickup_golden_bell pickup_ice_blade pickup_lightning_blade pickup_scroll pl_die pl_jump_01
+pl_jump_extended pl_take_hit special_char_end take_hit_01'''.split())
+sounds.update('enemy_die_0'+str(i+1) for i in range(8))
+sounds.update(x+'_attack' for x in ('jay','kai','cole','zane','lloyd','gold','senseiwu'))
+resources={'Three-LICENSE.txt','three.min.js','textures.js','actors.js','index.html','style.css',
+           'ui.js','game.js','render.js','Ninjago_Battle_01.mp3','Ninjago_Theme_02.mp3'}
+resources.update('stage'+str(i)+'.js' for i in range(6))
+resources.update(i+'.png' for i in images)
+resources.update(i+'.wav' for i in sounds)
 prefix='Payload/FinalBattle.app/'
 with zipfile.ZipFile(root/'FinalBattle-arm64.ipa','w',zipfile.ZIP_DEFLATED) as z:
     for path in (binary,root/'Info.plist'):z.write(path,prefix+path.name)
     for n,file in zip([120,180,152,167],['60x60@2x','60x60@3x','76x76@2x~ipad','83.5x83.5@2x~ipad']):
         z.write(root/f'Icon{n}.png',prefix+'AppIcon'+file+'.png')
-    for p in sorted(www.iterdir()):
-        if p.is_file() and p.name!='check.html':z.write(p,prefix+'www/'+p.name)
+    for filename in sorted(resources):
+        z.write(www/filename,prefix+'www/'+filename)
+    for entry in z.infolist():
+        entry.external_attr=(stat.S_IFREG|(0o755 if entry.filename==prefix+binary.name else 0o644))<<16
