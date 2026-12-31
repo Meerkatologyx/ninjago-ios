@@ -21,9 +21,28 @@ Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level point
 | Tree Tops | 50 | 150 | 250 |
 | Temple of Light | 75 | 200 | 500 |
 
+## Combat effects in 1.0.5
+
+The world pickups use the four strips of the original ElementTextures map on spheres. Each sphere drifts, flashes white when it spawns and has a separate particle effect. The HUD keeps its original icons.
+
+The following moments in the supplied recording guided the effects. The converter reads textures and stage settings from the local IPA. The player reconstructs particle timing and collisions, so exact shapes, colors and hit timing can differ.
+
+| Recording | What to look for |
+| --- | --- |
+| 0:29–0:30 | Lloyd's sword leaves green curls that expand and disappear in front of him. |
+| 1:11–1:12 | A hovering fire pickup has flames above it. Zane leaves a pale slash and a trail of ice crystals. |
+| 1:19–1:20 | Kai's fire spreads in a short burst. |
+| 1:24–1:25 | Jay swings a blue blade and sends a separate gold bolt forward. |
+| 1:29–1:30 | Cole's shockwave spreads from his feet in both directions and leaves dust behind. |
+| 1:33–1:40 | Golden Lloyd transforms amid stars and emits expanding rings with each attack. |
+| 11:05–11:22 | Sensei Wu's shield pulses on contact with enemies. |
+| 17:02 and 17:18 | Upgraded lightning fans out. Ice darts travel in staggered parallel rows. |
+
+The four damage ranks give Jay 1, 2, 3 and 4 bolts and Zane 1, 3, 5 and 7 darts. They extend Kai's range and Cole's shockwave radius. Each swing uses the moving SwordBase and SwordTip joints, with up to 0.30 seconds of history.
+
 ## Performance and sound
 
-The 3D view automatically reduces resolution during sustained slow frames. Choose **Options → 3D resolution → Low** to keep the lower setting. The HUD uses the native screen resolution in either mode. Limb meshes share a skeleton per material, spark bursts use one instanced draw, and pieces reuse their geometry after an enemy breaks apart. Physics runs at 60 steps per second with interpolation for rendering.
+The 3D view automatically reduces resolution during sustained slow frames. Choose **Options → 3D resolution → Low** to keep the lower setting. The HUD uses the native screen resolution in either mode. Limb meshes share a skeleton per material, additive particles share one draw call, and pieces reuse their geometry after an enemy breaks apart. Physics runs at 60 steps per second with interpolation for rendering.
 
 Starting with 1.0.4, music, intro cues and short effects share a single Web Audio context. The game requests an ambient audio session on supported devices to keep gameplay audio out of iOS Now Playing. Music follows the device’s silent mode on systems that enforce ambient audio muting. It resumes at its previous position after pausing or toggling music. The game suspends its audio when hidden.
 

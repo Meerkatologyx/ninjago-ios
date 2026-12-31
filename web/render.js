@@ -55,14 +55,18 @@ function stageView(j){
     world.remove(environment);
     for(const t of textureCache.values())t.dispose();
     textureCache.clear();
-    for(const m of Object.values(shotMaterials))m.dispose();
-    shotMaterials={};
     for(const key in paintCache){paintCache[key].dispose();delete paintCache[key]}
   }
   environment=new T.Group();
   environment.stageIndex=j;world.add(environment);
   scene.background=new T.Color([0xf1ac6b,0xffcca4,0x89bad8,0x201622,0x92b38d,0xe89048][j]);
   const stage=window['stage'+j],nodes=makeStageRig(stage);
+  const fog=stage.fog;
+  scene.fog=null;
+  if(fog){
+    const color=new T.Color().setRGB(...fog.rgb,T.SRGBColorSpace);
+    scene.fog=fog.density?new T.FogExp2(color,fog.density):new T.Fog(color,fog.near,fog.far);
+  }
   for(const b of stage.draw){
     const g=new T.BufferGeometry(),data=new T.InterleavedBuffer(unpack(b.v),7);
     g.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0));
@@ -70,16 +74,23 @@ function stageView(j){
     g.setAttribute('uv1',new T.InterleavedBufferAttribute(data,2,5));
     g.setIndex(new T.BufferAttribute(unpack(b.ix,Uint32Array),1));
     const m=new T.MeshBasicMaterial({map:texture(b.tex,b.uv,false,b.anchor),side:T.DoubleSide,alphaTest:.25});
+    if(b.tint)m.color.fromArray(b.tint);
     if(b.lm){
       m.lightMap=texture(b.lm,undefined,true);
       m.lightMap.channel=1;
       m.lightMapIntensity=6.4;
     }
     if(/shaft|flame|cloud|water|transparent|acid|Overcast|skyplane|BGMountains|BG_Monastery/i.test(b.name)){
+      if(/skyplane/i.test(b.name))m.fog=false;
       m.transparent=true;m.alphaTest=.02;m.depthWrite=false;
       if(/shaft|flame/i.test(b.name))m.blending=T.AdditiveBlending;
     }
     const object=new T.Mesh(g,m);object.name=b.name;
+    // Reject distant forest fragments behind the opaque walkways and trees.
+    if(j===4&&!m.transparent){
+      if(b.name.startsWith('platform_'))object.renderOrder=-3;
+      if(b.name==='pineTree_wood')object.renderOrder=-2;
+    }
     nodes.get(b.anchor).add(object);
   }
 }
@@ -177,6 +188,16 @@ class Figure{
       part.frustumCulled=false;part.pieces=batch.parts;
       const sk=new T.Skeleton(batch.ids.map(id=>joints[id]),batch.inv);
       part.bind(sk,new T.Matrix4());this.root.add(part);return sk;
+    });
+    if(kind==='GOLD')this.root.traverse(part=>{
+      if(part.isMesh){
+        const original=part.material,key='gold:'+original.uuid;
+        if(!paintCache[key]){
+          const mat=original.clone();mat.emissive.set(0xffba00);mat.emissiveIntensity=.59;
+          paintCache[key]=mat;
+        }
+        part.material=paintCache[key];
+      }
     });
     world.add(this.root);
     this.mixer=new T.AnimationMixer(this.root);

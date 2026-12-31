@@ -185,34 +185,71 @@ function teach(k){
   }
 }
 
-// Sample both ends of the actual animated weapon, in the reflected game world.
+// Sample at least 60 poses per second during a slash. Smooth both moving
+// edges separately so a slow frame never cuts a chord through the blade.
+const trailMap=loader.load(textures.trail),maxSamples=40,subdivisions=4;
+function makeTrail(a){
+  const f=a.figure,rows=maxSamples*subdivisions;
+  f.base=f.root.getObjectByName('SwordBase');f.tip=f.root.getObjectByName('SwordTip');
+  const geometry=new T.BufferGeometry(),indices=[];
+  for(let i=0;i<2*(rows-1);i+=2)indices.push(i,i+1,i+2,i+2,i+1,i+3);
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(rows*6),3));
+  geometry.setAttribute('uv',new T.BufferAttribute(new Float32Array(rows*4),2));
+  const mat=new T.ShaderMaterial({
+    transparent:true,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,
+    uniforms:{stripes:{value:trailMap},tint:{value:new T.Color(heroes[a.kind]?.[3]??0xffd4c3)}},
+    vertexShader:`varying vec2 st;
+      void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform vec3 tint; uniform sampler2D stripes; varying vec2 st;
+      void main(){
+        float grain=texture2D(stripes,vec2(st.x,.12+.72*st.y)).r;
+        float edge=smoothstep(.89,.99,st.y);
+        float fade=pow(st.x,1.9)*smoothstep(.05,.5,st.y);
+        gl_FragColor=vec4(mix(tint,vec3(1.),.42*edge),fade*(.12+.51*grain+.47*edge));
+      }`
+  });
+  mat.forceSinglePass=true;
+  f.ribbon=new T.Mesh(geometry,mat);f.ribbon.frustumCulled=false;f.ribbon.renderOrder=2;
+  f.samples=[];world.add(f.ribbon);
+}
+const trailPoint=new T.Vector3();
 function bladeTrail(a,dt){
-  const f=a.figure;
-  if(!f.ribbon){
-    if(a.attack<=0&&a.spin<=0)return;
-    f.base=f.root.getObjectByName('SwordBase');f.tip=f.root.getObjectByName('SwordTip');
-    const geometry=new T.BufferGeometry(),indices=[];
-    for(let i=0;i<22;i+=2)indices.push(i,i+1,i+2,i+2,i+1,i+3);
-    geometry.setIndex(indices);
-    geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(72),3));
-    geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(72),3));
-    const mat=new T.MeshBasicMaterial({color:heroes[a.kind][3],vertexColors:true,transparent:true,
-      side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false});
-    f.ribbon=new T.Mesh(geometry,mat);f.ribbon.frustumCulled=false;
-    f.samples=[];world.add(f.ribbon);
-  }
+  const f=a.figure,active=a.attack>0||a.spin>0;
+  if(!f.ribbon)makeTrail(a);
   const samples=f.samples,geo=f.ribbon.geometry;
   for(const s of samples)s.age+=dt;
-  while(samples.length&&(samples[0].age>.16||samples.length>=12))samples.shift();
-  if(a.attack>0||a.spin>0)samples.push({age:0,ends:[f.base,f.tip].map(j=>j.getWorldPosition(new T.Vector3()))});
-  f.ribbon.visible=samples.length>1;
+  while(samples.length&&samples[0].age>.30)samples.shift();
+  const steps=active?Math.max(1,Math.ceil(dt*60)):1;
+  for(let i=1;i<=steps;i++){
+    f.mixer.update(dt/steps);
+    if(!active)continue;
+    const tip=f.tip.getWorldPosition(trailPoint);
+    if(samples.length&&tip.distanceToSquared(samples[samples.length-1].ends[1])<.0025)continue;
+    if(samples.length>=maxSamples)samples.shift();
+    samples.push({age:dt*(1-i/steps),ends:[f.base.getWorldPosition(new T.Vector3()),tip.clone()]});
+  }
+  const last=samples.length-1;
+  f.ribbon.visible=last>0;
   if(!f.ribbon.visible)return;
-  const {position,color}=geo.attributes;
-  samples.forEach(({age,ends},i)=>ends.forEach(({x,y,z},j)=>{
-    const fade=(1-age/.16)*(j?.9:.15);
-    position.setXYZ(i*2+j,x,y,-z);color.setXYZ(i*2+j,fade,fade,fade);
-  }));
-  position.needsUpdate=color.needsUpdate=true;geo.setDrawRange(0,6*(samples.length-1));
+  const {position,uv}=geo.attributes;
+  let n=0;
+  for(let i=0;i<last;i++){
+    const prev=samples[Math.max(0,i-1)],a=samples[i],b=samples[i+1],next=samples[Math.min(last,i+2)];
+    for(let j=0;j<subdivisions+(i===last-1?1:0);j++){
+      const t=j/subdivisions,u=t*t,v=u*t;
+      const age=a.age+(b.age-a.age)*t;
+      for(let k=0;k<2;k++){
+        trailPoint.copy(a.ends[k]).multiplyScalar(1-2.5*u+1.5*v)
+          .addScaledVector(prev.ends[k],u-.5*(t+v))
+          .addScaledVector(b.ends[k],.5*t+2*u-1.5*v)
+          .addScaledVector(next.ends[k],.5*(v-u));
+        position.setXYZ(n,trailPoint.x,trailPoint.y,-trailPoint.z);
+        uv.setXY(n++,Math.max(0,1-age/.3),k);
+      }
+    }
+  }
+  position.needsUpdate=uv.needsUpdate=true;geo.setDrawRange(0,3*(n-2));
 }
 
 const shieldGeometry=new T.SphereGeometry(1,40,24);
@@ -236,50 +273,6 @@ function setShield(a){
   });
   run.shield=new T.Mesh(shieldGeometry,mat);
   world.add(run.shield);
-}
-
-const shockRing=new T.RingGeometry(.89,1,64),shotPlane=new T.PlaneGeometry(1,1);
-let shotMaterials={};
-function projectile(p,dir){
-  const obj=new T.Group(),kind=p.kind;
-  const image=kind==='LIGHTNING'?'bolt':kind==='FIRE'?'flame':kind==='EARTH'?null:'flash';
-  const mat=shotMaterials[kind]??=new T.MeshBasicMaterial({
-    color:kind==='EARTH'?0xbcffff:kind==='LIGHTNING'||kind==='FIRE'?0xffffff:heroes[kind][3],
-    map:image?texture(image):null,transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending
-  });
-  if(kind==='GOLD'){
-    const glow=shotMaterials.goldRing??=new T.MeshBasicMaterial({color:0xffbd18,
-      transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
-    for(const scale of [1,1.5]){
-      const ring=new T.Mesh(shockRing,glow);
-      ring.scale.setScalar(scale);obj.add(ring);
-    }
-  }else if(kind==='EARTH'){
-    const ring=new T.Mesh(shockRing,mat);
-    ring.rotation.x=Math.PI*.5;ring.position.y=-.86;obj.add(ring);
-  }else{
-    const plane=new T.Mesh(shotPlane,mat);
-    if(kind==='LIGHTNING'){plane.scale.set(6,2.4,1);plane.position.x=-dir*2.7}
-    else plane.scale.setScalar(kind==='FIRE'?2.4:1.8);
-    obj.add(plane);
-    if(kind!=='LIGHTNING'){
-      const col=heroes[kind][3],core=new T.Mesh(sphere,colors[col]??=new T.MeshBasicMaterial({color:col}));
-      core.scale.x=1.45;obj.add(core);
-    }
-  }
-  obj.position.set(p.x,p.y+1,-.25);world.add(obj);
-  return obj;
-}
-function animateShot(b){
-  const part=b.obj.children[0];
-  if(b.kind==='GOLD'){
-    b.obj.scale.setScalar(.6+Math.min(.9,(1.1-b.life)*4));
-  }else if(b.kind==='LIGHTNING'){
-    const length=Math.min(6,(1.1-b.life)*18);
-    part.position.x=-b.dir*length*.48;
-    part.scale.set(length,Math.sin(b.life*58)>0?2.5:-2,1);
-  }else if(b.kind==='EARTH')part.scale.setScalar(.9+(.62-b.life)*4);
-  else part.rotation.z=b.life*9;
 }
 
 // Share each rigid fragment across defeats. Never read back skinned vertices

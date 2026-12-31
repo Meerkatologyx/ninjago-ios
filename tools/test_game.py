@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         collect(run.items.pop());view(.1);
         if(run.p.kind!=='GOLD')return false;
         strike(run.p);
-        if(run.shots.filter(s=>s.kind==='GOLD'&&s.obj.children.length===2).length!==2)return false;
+        if(!run.shots.some(s=>s.kind==='GOLD'&&s.radius===3.17&&!s.vx)||run.p.move==='spin')return false;
         run.scroll=9;collect(run.items.pop());view(.1);
         return run.p.kind==='SENSEI'&&run.scroll===0&&!!run.shield&&run.special===15;
     }""")
@@ -150,6 +150,39 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         renderer.render(scene,camera);fig.remove();
       }
       return renderer.getContext().getError()===0
+    }""")
+    # Exercise every upgrade and both directions. Test the weapon trail
+    # with a slow render step and make sure the leftover geometry expires.
+    check("""() => {
+      const savedRank=save.stats[0];
+      selected=0;start(false);run.next=100;
+      const p=run.p;
+      for(let rank=0;rank<=3;rank++){
+        save.stats[0]=rank;
+        for(const dir of [-1,1]){
+          p.face=dir;change('LIGHTNING');run.shots=[];strike(p);
+          if(run.shots.length!==rank+1||run.shots.some(b=>dir*b.vx<=0)||
+            Math.abs(run.shots.reduce((n,b)=>n+b.vy,0))>.001)return false;
+          change('ICE');run.shots=[];strike(p);
+          if(run.shots.length!==rank*2+1||run.shots.some(b=>b.vy!==0||b.vx!==dir*47))return false;
+          change('FIRE');run.shots=[];strike(p);
+          if(Math.abs(run.shots[0].duration-(.15+.05*rank))>.001)return false;
+        }
+      }
+      save.stats[0]=savedRank;
+      change('EARTH');run.shots=[];p.spin=0;p.face=1;
+      run.enemies=[-3,3,9].map(dx=>body('ENEMY1',p.x+dx,p.y,1));
+      strike(p);animate(p,.095);
+      if(!p.figure.ribbon.visible||p.figure.samples.length<4)return false;
+      for(let i=0;i<7;i++)advanceShot(run.shots[0],1/60);
+      if(run.enemies.map(a=>a.hp>0).join()!=='false,false,true')return false;
+      p.attack=0;animate(p,.31);
+      if(p.figure.ribbon.visible)return false;
+      change('SENSEI');run.shots=[];p.spin=0;
+      run.enemies[2].x=p.x-2;tick(1/60);
+      if(run.enemies.length||!run.pulse||run.shots.length)return false;
+      clearRun();mode='test';
+      return !fx.visible;
     }""")
     for w,h in [(1024,768),(667,375),(932,430)]:
         page.set_viewport_size(dict(width=w,height=h))

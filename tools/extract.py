@@ -236,12 +236,33 @@ for asset,cols,clip_id in [(29,8,202),(36,8,208),(67,6,204),(52,4,203)]:
     duration=read(S,clip_id).m_FloatCurves[0].curve.m_Curve[-1].time
     sheets[atlas.m_Name]=dict(cols=cols,count=len(rows),duration=round(duration,5))
 write('sheets',sheets)
-for tag,f,i in [('bolt',S,35),('flame',R,53),('smoke',S,25),('trail',S,28),('flash',S,45)]:
-    tex[tag]=tex[texture(f,i)]
+# Keep the pickup sphere map separate from the flat HUD artwork.
+tex['elements']=tex[texture(R,33)]
+tex['trail']=tex[texture(S,28)]
+# One atlas for additive effects. Unity's additive RGB-only rings store zero alpha.
+tiles=[(R,54),(R,53),(S,59),(R,32),(S,45),(S,32),(R,58),(R,34),
+       (S,53),(S,25),(R,55),(R,56),(S,64),(R,51),(S,35),(R,61)]
+atlas=Image.new('RGBA',(1024,1024))
+for index,(f,i) in enumerate(tiles):
+    tile=read(f,i).image.convert('RGBA')
+    if not tile.getchannel('A').getbbox():
+        tile.putalpha(255)
+    if (f,i)==(S,25):
+        tile=tile.crop((0,128,512,896))
+    atlas.paste(tile.resize((252,252),Image.Resampling.LANCZOS),(index%4*256+2,index//4*256+2))
+buf=io.BytesIO()
+atlas.save(buf,'PNG')
+tex['vfx']='data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()
 
 for j in range(6):
     f='level'+str(j)
     stage=collections.defaultdict(list)
+    settings=next(objects(f,'RenderSettings')).read()
+    if settings.m_Fog:
+        c=settings.m_FogColor
+        stage['fog']=dict(rgb=[c.r,c.g,c.b],density=settings.m_FogDensity if settings.m_FogMode==3 else 0,
+                          near=settings.m_LinearFogStart,far=settings.m_LinearFogEnd)
+    tints={}
     controller=next(x for x in objects(f,'MonoBehaviour') if read(f,struct.unpack_from('<I',x.get_raw_data(),4)[0]).m_Name.startswith('LevelController_'))
     raw=controller.get_raw_data()
     stage['fall'],count=struct.unpack_from('<fI',raw,24)
@@ -284,6 +305,9 @@ for j in range(6):
             if not mp.m_PathID:continue
             mn=get(mp).m_Name
             if mn.startswith(('projectile','ring','ScreenBorder','InvisWalls','ReflectionMaterial')):continue
+            if mn.startswith('platform_'):
+                for field,c in get(mp).m_SavedProperties.m_Colors:
+                    if field.name=='_Color':tints[mn]=[c.r,c.g,c.b]
             mat=material(mp)
             if not mat[1]:continue
             h,faces=geom(*key(ref))
@@ -307,12 +331,8 @@ for j in range(6):
     for (name,url,uv,lit,anchor),batches in groups.items():
         offsets=np.cumsum([0]+[len(x[0]) for x in batches])
         ix=np.concatenate([a[1]+off for a,off in zip(batches,offsets)])
-        stage['draw'].append(dict(anchor=anchor,name=name,tex=url,uv=uv,lm=lm if lit else None,
+        stage['draw'].append(dict(anchor=anchor,name=name,tint=tints.get(name),tex=url,uv=uv,lm=lm if lit else None,
                                   v=encode(np.concatenate([x[0] for x in batches])),ix=encode(ix,'<I')))
     print('Arena',j+1,'has',len(stage['floors']),'floors and',len(stage['wave']),'enemy entries')
     write('stage'+str(j),stage)
-# Local file origins cannot supply CORS images to WebGL in WKWebView.
-for element in ['earth','fire','ice','lightning']:
-    tag=element+'_active'
-    tex[tag]='data:image/png;base64,'+base64.b64encode((out/(tag+'.png')).read_bytes()).decode()
 write('textures',tex)

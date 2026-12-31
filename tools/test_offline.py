@@ -44,7 +44,7 @@ with TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     wait('bgm.buffer.duration>100 && audioCtx.currentTime>bgm.started+.1')
     page.locator('[data-action=dismiss]').tap()
     wait('!run.lesson && save.learned')
-    wait('Object.keys(spriteCache).length===4 && Object.values(spriteCache).every(s=>s.map.image?.width>0)')
+    wait('orbMap.image?.width===512 && fx.material.uniforms.atlas.value.image?.width===1024 && new Set(run.items.filter(i=>i.obj.geometry===orbGeo).map(i=>i.kind)).size===4')
     page.locator('[data-key=jump]').tap()
     wait('run.p.y>8')
     page.locator('[data-action=pause]').tap()

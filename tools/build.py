@@ -43,7 +43,7 @@ else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
 info=dict(CFBundleIdentifier='org.meerkatologyx.finalbattle',CFBundlePackageType='APPL',
           CFBundleName='FinalBattle',CFBundleExecutable='FinalBattle',CFBundleDisplayName='Ninjago',
-          CFBundleVersion='5',CFBundleShortVersionString='1.0.4',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleVersion='6',CFBundleShortVersionString='1.0.5',CFBundleInfoDictionaryVersion='6.0',
           CFBundleDevelopmentRegion='en',CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,
           MinimumOSVersion='15.0',UIDeviceFamily=[1,2],UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=orient,UIRequiresFullScreen=True,UILaunchScreen={},
@@ -83,7 +83,7 @@ pl_roll pl_land pl_footstep_01 pl_footstep_02 pl_footstep_03 pl_footstep_04 pl_j
 enemy_die_09 enemy_die_10 element_pickup_spawn_short force_field gui_back message_popup'''.split())
 sounds.update('enemy_attack_0'+str(i) for i in range(2,10))
 sounds.update(prefix+str(i) for prefix in ['garmadon_take_hit_0','take_hit_0'] for i in range(2,5))
-resources={'sheets.js','motion.js','Three-LICENSE.txt','three.min.js','textures.js','actors.js','index.html','style.css',
+resources={'sheets.js','motion.js','effects.js','Three-LICENSE.txt','three.min.js','textures.js','actors.js','index.html','style.css',
            'ui.js','game.js','render.js','audio.js'}
 resources.update('stage'+str(i)+'.js' for i in range(6))
 resources.update(i+'.png' for i in images)

@@ -35,42 +35,7 @@ function xp(n){
   if(progress().level>last){sfx('gui_level_up');toast('Level up!  +1 upgrade point')}
   persist();
 }
-const spriteCache={};
-function billboard(image,size){
-  if(!spriteCache[image]){
-    const tex=loader.load(textures[image]);tex.colorSpace=T.SRGBColorSpace;
-    spriteCache[image]=new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false});
-  }
-  const obj=new T.Sprite(spriteCache[image]);obj.scale.setScalar(size);world.add(obj);return obj;
-}
-const cube=new T.BoxGeometry(.13,.13,.13),sphere=new T.SphereGeometry(.25,10,7);
-
-const colors={};
-// One instanced draw for the entire pool of sparks.
-const sparks=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),128);
-sparks.instanceMatrix.setUsage(T.DynamicDrawUsage);
-sparks.frustumCulled=false;sparks.count=0;world.add(sparks);
-const particle=new T.Object3D(),sparkTint=new T.Color();
-function burst(x,y,color,count=10){
-  for(let i=0;i<count&&run.sparks.length<128;i++){
-    const life=.18+Math.random()*.31;
-    run.sparks.push({x,y,color,life,ttl:life,dx:(Math.random()-.5)*10,dy:Math.random()*8,size:.45+Math.random()*.6});
-  }
-}
-function updateSparks(dt){
-  let n=0;
-  for(const e of run.sparks){
-    e.ttl-=dt;if(e.ttl<=0)continue;
-    e.x+=dt*e.dx;e.y+=dt*e.dy;e.dy-=21*dt;
-    particle.position.set(e.x,e.y,-.42);
-    particle.rotation.set(e.ttl*9,0,e.ttl*6);
-    particle.scale.setScalar(e.size*Math.min(1,e.ttl/e.life*2));
-    particle.updateMatrix();sparks.setMatrixAt(n,particle.matrix);
-    sparks.setColorAt(n,sparkTint.set(e.color));run.sparks[n++]=e;
-  }
-  run.sparks.length=sparks.count=n;
-  if(n){sparks.instanceMatrix.needsUpdate=true;sparks.instanceColor.needsUpdate=true}
-}
+const hitWhite=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide});
 function body(kind,x,y,hp){
   const figure=new Figure(kind);
   const boss=kind.startsWith('BOSS');
@@ -102,8 +67,16 @@ function animate(a,dt,t=1){
     if(a.step<=0){sfx('pl_footstep_0'+(1+Math.floor(Math.random()*4)));a.step=.22}
   }
   fig.play(motion);
-  fig.mixer.update(a.freeze>0?0:dt*(motion==='run'?1.3:1));
-  if(a===run.p)bladeTrail(a,dt);
+  if(a.flash>0||fig.lit){
+    fig.lit=a.flash>0;
+    root.traverse(part=>{
+      if(!part.isMesh)return;
+      part.basePaint??=part.material;part.material=fig.lit?hitWhite:part.basePaint;
+    });
+  }
+  const step=a.freeze>0?0:dt*(motion==='run'?1.3:1);
+  if(a.attack>0||a.spin>0||fig.samples?.length)bladeTrail(a,step);
+  else fig.mixer.update(step);
 }
 function change(kind){
   const a=run.p;
@@ -114,7 +87,7 @@ function change(kind){
   run.special=kind==='SENSEI'||kind==='GOLD'?15:0;
   setShield(a);
   if(run.special)sfx('force_field');
-  burst(a.x,a.y+1,heroes[kind][3],28);toast(heroes[kind][0]);hud();
+  burst(a.x,a.y+1,heroes[kind][3],28);hud();
 }
 function spawnItem(i,kind){
   let [x,y]=kind==='GOLD'?run.stage.BellSpawner[0]:run.stage.ElementSpawner[i];
@@ -123,13 +96,13 @@ function spawnItem(i,kind){
     const bell=actors.bell;
     obj=new T.Mesh(shape(bell.mesh),paint(bell.mat));obj.scale.fromArray(bell.s);
     world.add(obj);
-  }else obj=billboard(kind.toLowerCase()+'_active',1.18);
-  obj.position.set(x,y,-.22);
-  run.items.push({obj,kind,i,x,y});
+  }else obj=orb(kind);
+  const item={obj,kind,i,x,y,born:run.time,phase:Math.random()*Math.PI*2};
+  floatItem(item);run.items.push(item);
 }
 function collect(item){
   const g=run;
-  g.count++;save.items++;world.remove(item.obj);
+  g.count++;save.items++;removeItem(item);
   if(item.kind==='GOLD'){
     g.got.clear();g.bell=false;sfx('pickup_golden_bell');change('GOLD');xp(20);
   }else{
@@ -141,6 +114,12 @@ function collect(item){
     xp(1);
   }
   hud();
+  const icon=document.querySelector('#powers .'+item.kind);
+  if(icon){
+    icon.style.zIndex=2;
+    icon.animate([{transform:'scale(1)'},{transform:'scale(2.45)',filter:'brightness(2.5)',offset:.26},
+      {transform:'scale(1)'}],{duration:510,easing:'ease-out'});
+  }
 }
 function spawnEnemy(){
   const g=run,d=g.stage;
@@ -160,7 +139,7 @@ function start(withIntro=true){
   const [x,y]=stage.PlayerRespawn[0];
   toastEnd=0;
   run={stage,p:body('GRASS',x,y,2+save.stats[1]),enemies:[],items:[],sparks:[],effects:[],shots:[],respawn:[],
-    wave:0,next:1.1,time:0,count:0,kills:0,scroll:0,special:0,got:new Set(),bell:false,shake:0,
+    wave:0,next:1.1,time:0,count:0,kills:0,scroll:0,special:0,got:new Set(),bell:false,shake:0,pulse:0,
     walls:stage.walls?[Math.min(...stage.walls)+.38,Math.max(...stage.walls)-.38]:[-12.2,12.2],
     cx:x,cy:y+1,firstMedal:medal(selected),startXP:save.xp,startLevel:progress().level};
   save.stage=selected;persist();
@@ -171,9 +150,10 @@ function clearRun(){
   if(!run)return;
   stopIntro();
   for(let a of [run.p,...run.enemies])a.figure.remove();
-  for(let a of [...run.items,...run.shots,...run.effects])world.remove(a.obj);
+  for(const item of run.items)removeItem(item);
+  for(const a of run.effects)world.remove(a.obj);
   if(run.shield)world.remove(run.shield);
-  sparks.count=0;
+  fx.visible=false;
   run=null;
 }
 function physics(a,dx,dt,human){
@@ -215,7 +195,7 @@ function hurts(a){
 function damage(a,amount,dir){
   if(a.hp<=0)return;
   const g=run;
-  a.hp-=amount;a.stun=.19;a.drop=0;a.vx=dir*6;a.vy=4;a.attack=0;a.wind=0;
+  a.hp-=amount;a.flash=.085;a.stun=.19;a.drop=0;a.vx=dir*6;a.vy=4;a.attack=0;a.wind=0;
   burst(a.x,a.y+1,heroes[g.p.kind][3]);
   if(a.hp>0){sfx((a.boss?'garmadon_':'')+'take_hit_0'+(1+Math.floor(Math.random()*4)));return}
   scatter(a);a.figure.remove();g.kills++;
@@ -227,22 +207,18 @@ function damage(a,amount,dir){
 }
 function strike(p){
   const g=run;
-  p.move=g.special?'spin':'attack_0'+(1+p.combo++%3);
+  p.move='attack_0'+(1+p.combo++%3);
   p.attack=motions[p.move].duration;p.cool=p.attack+.045;
   sfx(heroes[p.kind][2]+'_attack');
-  const power=1+save.stats[0]*.55;
+  const power=g.special?6:1+save.stats[0]*.55;
   const victims=new Set();
   for(const a of g.enemies){
     const dx=(a.x-p.x)*p.face;
-    if(Math.abs(a.y-p.y)<(g.special?4:1.95)&&dx>-(g.special?5:.75)&&dx<(g.special?5:2.8)){
-      damage(a,g.special?6:power,p.face);victims.add(a);
+    if(Math.abs(a.y-p.y)<1.95&&dx>-.75&&dx<2.8){
+      damage(a,power,p.face);victims.add(a);
     }
   }
-  if(p.kind==='GRASS')return;
-  for(const dir of g.special?[1,-1]:[p.face]){
-    const kind=p.kind,obj=projectile(p,dir);
-    g.shots.push({obj,kind,dir,power:g.special?5:power,life:kind==='EARTH'?.62:1.1,victims});
-  }
+  launch(p,power,victims);
 }
 function enemy(a,dt){
   const p=run.p,dx=p.x-a.x,dy=p.y-a.y,dist=Math.abs(dx);
@@ -303,26 +279,24 @@ function tick(dt){
     if(mode!=='play')return;
   }
   if((pad.has('attack')||queuedAttack)&&p.spin<=0&&p.cool<=0&&p.stun<=0){strike(p);queuedAttack=false}
+  for(const item of g.items)floatItem(item);
   if(!g.lesson&&g.special<=0&&p.spin<=0){
     for(let i=g.items.length-1;i>=0;i--){
-      let item=g.items[i];
-      if(Math.abs(item.x-p.x)<.93&&Math.abs(item.y-p.y-.9)<1.35){g.items.splice(i,1);collect(item);break}
+      const item=g.items[i],pos=item.obj.position;
+      if(Math.abs(pos.x-p.x)<.93&&Math.abs(pos.y-p.y-.9)<1.35){g.items.splice(i,1);collect(item);break}
     }
     while(g.respawn.length&&g.respawn[0].time<g.time){
       const {i}=g.respawn.shift();const choices=elements.filter(k=>k!==p.kind);spawnItem(i,choices[Math.floor(Math.random()*choices.length)]);sfx('element_pickup_spawn_short');
     }
   }
-  g.shots=g.shots.filter(b=>{
-    b.life-=dt;let pos=b.obj.position;pos.x+=dt*b.dir*(b.kind==='EARTH'?12:18);
-    for(let a of g.enemies){
-      if(a.hp<=0||b.victims.has(a)||Math.abs(pos.x-a.x)>.85||Math.abs(pos.y-a.y-1)>1.35)continue;
-      damage(a,b.power,b.dir);b.victims.add(a);
-      if(b.kind==='ICE')a.freeze=1.5;
-      if(b.kind==='FIRE'||b.kind==='ICE'){b.life=0;break}
+  g.pulse=Math.max(0,g.pulse-dt);
+  for(const a of g.enemies){
+    if(a.flash>0)a.flash-=dt;
+    if(p.kind==='SENSEI'&&a.hp>0&&Math.hypot(a.x-p.x,a.y-p.y)<2.55&&!(a.flash>0)){
+      damage(a,6,Math.sign(a.x-p.x));g.pulse=.23;
     }
-    if(b.life<=0)world.remove(b.obj);else animateShot(b);
-    return b.life>0;
-  });
+  }
+  g.shots=g.shots.filter(b=>advanceShot(b,dt));
   g.enemies=g.enemies.filter(a=>a.hp>0);
   for(const a of g.enemies){enemy(a,dt);if(mode!=='play')return}
   g.effects=g.effects.filter(e=>{
@@ -337,17 +311,13 @@ function tick(dt){
   g.shake=Math.max(0,g.shake-dt);
 }
 function view(dt,alpha=1){
-  moveStage(dt);updateSparks(dt);
+  moveStage(dt);
   const g=run,p=g.p;
   animate(p,dt,alpha);
   for(const e of g.enemies){
     const visible=Math.abs(e.x-p.x)<camera.aspect*7+5&&Math.abs(e.y-p.y)<12;
     e.figure.root.visible=visible;
     if(visible)animate(e,dt,alpha);
-  }
-  for(let i of g.items){
-    i.obj.position.y=i.y+.14*Math.sin(g.time*3+i.x);
-    if(i.kind==='GOLD')i.obj.rotation.y=g.time*2;
   }
   // The reference keeps the player about one sixth of the picture high.
   const distance=clamp(16.2/camera.aspect,10.8,13.4);
@@ -362,12 +332,13 @@ function view(dt,alpha=1){
   const focus=new T.Vector3(camera.position.x,sy+(g.cy-sy)*blend,0);
   if(g.shield){
     const zoom=Math.sin(Math.PI*clamp(p.spin/motions.spin.duration,0,1));
-    g.shield.visible=p.kind==='SENSEI'||zoom>0;
+    g.shield.visible=p.kind==='SENSEI';
     g.shield.position.set(p.rx,p.ry+1,-.1);
-    g.shield.scale.setScalar(2.35+.12*Math.sin(g.time*6)+zoom*.32);
+    g.shield.scale.setScalar(2.35+.12*Math.sin(g.time*6)+zoom*.32+g.pulse*1.1);
     camera.position.lerp(new T.Vector3(p.rx,p.ry-1.8,distance*.65),zoom);
     focus.lerp(g.shield.position,zoom);
   }
+  drawEffects(dt);
   camera.lookAt(focus);
   renderer.render(scene,camera);
 }
