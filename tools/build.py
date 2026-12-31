@@ -44,7 +44,7 @@ else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
 info=dict(CFBundleIdentifier='org.meerkatologyx.finalbattle',CFBundlePackageType='APPL',
           CFBundleName='FinalBattle',CFBundleExecutable='FinalBattle',CFBundleDisplayName='Ninjago',
-          CFBundleVersion='8',CFBundleShortVersionString='1.0.7',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleVersion='9',CFBundleShortVersionString='1.0.8',CFBundleInfoDictionaryVersion='6.0',
           CFBundleDevelopmentRegion='en',CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,
           MinimumOSVersion='15.0',UIDeviceFamily=[1,2],UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=orient,UIRequiresFullScreen=True,UILaunchScreen={},

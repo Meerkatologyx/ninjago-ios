@@ -62,7 +62,7 @@ The four damage ranks give Jay 1, 2, 3 and 4 bolts and Zane 1, 3, 5 and 7 darts.
 
 ## Performance and sound
 
-The 3D view automatically reduces resolution during sustained slow frames. Choose **Options → 3D resolution → Low** to keep the lower setting. The HUD uses the native screen resolution in either mode. Limb meshes share a skeleton per material, additive particles share one draw call, and pieces reuse their geometry after an enemy breaks apart. Physics runs at 60 steps per second with interpolation for rendering.
+In 1.0.8, tap **Options → 3D resolution** to cycle through **Auto**, **High** and **Low**. Auto is the default and reduces resolution during sustained slow frames. High uses the full display resolution reported by WebKit, up to the GPU's drawing limits, and disables automatic downscaling. It can increase heat and battery use or reduce frame rate. Low keeps the lower setting. Changes apply immediately and persist between launches. Existing Low preferences carry over. The HUD stays at display resolution in all three modes. Limb meshes share a skeleton per material, additive particles share one draw call, and pieces reuse their geometry after an enemy breaks apart. Physics runs at 60 steps per second with interpolation for rendering.
 
 Starting with 1.0.4, music, intro cues and short effects share a single Web Audio context. As of 1.0.7 the iOS host requests the playback category with mixing enabled, and WebKit requests playback when supported. This lets the game use the media volume with the ringer silenced. Music and effects have separate switches under Options. No HTML media player, Now Playing metadata or background audio capability is configured. The system determines whether playback controls appear. Music resumes at its previous position after pausing or toggling music. The game suspends its audio when hidden.
 
@@ -97,5 +97,7 @@ For the optional packaged game tests install Python Playwright and Chromium, the
 Three.js is distributed under the MIT license. Its license is included with the bundled library. Original game assets and trademarks belong to their respective owners.
 
 To repeat the offline file-origin check, install Playwright WebKit with the required system libraries and run `python tools/test_offline.py`. This catches restrictions on loading textures from disk that a loopback server can hide. It runs WebKit on the development machine and does not verify device signing or installation.
+
+Run `python tools/test_resolution.py` to check the packed game in WebKit at 3× pixel density, including full-size buffers, mode changes while paused, and migration from earlier saves.
 
 To compare renderer workloads in local WebKit, run `python tools/benchmark.py path/to/old.ipa build/FinalBattle-arm64.ipa` with locally built versions. Each scene has six enemies and a 48-spark burst. A second test spawns repeated six-enemy waves in the Monastery and reports the median, 95th percentile and peak draw calls across 95 frames. This tests the cost of spawning enemies and rendering fragments. Reported frame times include a synchronous readback on the host. Device performance depends on the GPU, screen size and thermal conditions.

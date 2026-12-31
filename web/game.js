@@ -10,8 +10,11 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const saveKey='final-battle-v1';
 let save={xp:0,stats:[0,0,0],kills:[0,0,0,0,0,0],items:0,time:0,best:0,stage:0,music:true,sounds:true};
 try{Object.assign(save,JSON.parse(localStorage.getItem(saveKey)||'{}'))}catch{}
+// Migrate the old on/off toggle without resetting progress.
+setResolution(resolutionModes.includes(save.resolution)?save.resolution:(save.lowResolution?'Low':'Auto'));
+delete save.lowResolution;
+addEventListener('resize',resize);
 // Retain ranks and the original point cost for already upgraded 1.0.2 saves.
-if(save.lowResolution){renderScale=.7;resize()}
 save.grades??=[0,0,0];
 save.spent??=save.stats.reduce((a,b)=>a+b,0);
 function persist(){try{localStorage.setItem(saveKey,JSON.stringify(save))}catch{}}
@@ -466,7 +469,7 @@ function frame(now){
   if(!document.hidden&&(mode==='dying'||(mode==='results'&&run?.death&&run.death<(run.falling?1.85:3.65))))deathView(dt);
   if(mode==='play'&&!document.hidden){
     if(run.bellView!=null){bellCamera(dt);acc=0;requestAnimationFrame(frame);return}
-    if(run.time>1&&!save.lowResolution)adaptResolution(elapsed);
+    if(run.time>1)adaptResolution(elapsed);
     const step=run.special>0&&run.p.spin>0?dt*.2:dt;
     acc+=step;
     while(acc>=1/60&&mode==='play'&&run.bellView==null){tick(1/60);acc-=1/60}

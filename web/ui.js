@@ -67,9 +67,10 @@ function stats(){
 function help(){
   dialog('How to play','<p>Hold the arrows to run. Tap jump twice to double jump. Run into a wall in midair to climb it.</p><p>Hold attack to swing your sword. Pick up an element to change ninja and fire ranged attacks.</p><p>Collect all four elements to reveal Golden Lloyd above the arena. Ten pickups summon Sensei Wu. Earn bronze to open the next arena.</p>',button('back','Got it','','btn green'));
 }
+const resolutionLabel=()=>'3D resolution · '+save.resolution;
 function options(){
   dialog('Options','<div class="row">'+button('music','Music '+(save.music?'on':'off'),'musicIcon')+button('sounds','Sound '+(save.sounds?'on':'off'),'soundIcon')+'</div>'+
-    button('resolution','3D resolution · '+(save.lowResolution?'Low':'Auto')),button('back','Back','backIcon'));
+    button('resolution',resolutionLabel()),button('back','Back','backIcon'));
   const panel=ui.querySelector('.panel');panel.classList.add('settings');
   for(const top of [true,false]){
     const side=top?'TopCorner':'BottomCorner',mid=top?'TopMiddle':'MiddleBottom';
@@ -228,11 +229,15 @@ function action(cmd){
     case 'stats':stats();break;
     case 'help':help();break;
     case 'options':options();break;
-    case 'resolution':
-      save.lowResolution=!save.lowResolution;renderScale=save.lowResolution?.7:1;
-      frameCost=observed=settled=0;resize();persist();options();
+    case 'resolution':{
+      const next=(resolutionModes.indexOf(save.resolution)+1)%resolutionModes.length;
+      setResolution(resolutionModes[next]);persist();
+      const control=ui.querySelector('[data-action=resolution]');
+      control.textContent=resolutionLabel();
+      control.setAttribute('aria-label',resolutionLabel());
       if(mode==='pause')view(0);
       break;
+    }
     case 'music':case 'sounds':save[cmd]=!save[cmd];persist();
       if(!save.sounds)stopEffects();
       if(mode==='menu')music('Theme_02');

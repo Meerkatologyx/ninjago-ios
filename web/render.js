@@ -9,9 +9,19 @@ const sunlight=new T.DirectionalLight(0xfff3df,2.1);
 sunlight.position.set(-5,9,5);
 scene.add(sunlight,new T.HemisphereLight(0xfffaff,0xb7a8cd,2.15));
 // Keep the HUD at device resolution. Limit the 3D backing store separately.
+const resolutionModes=['Auto','High','Low'];
+const gl=renderer.getContext();
+const maxViewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+const maxBuffer=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
 let renderScale=1,frameCost=0,observed=0,settled=0;
+function setResolution(mode){
+  save.resolution=mode;
+  renderScale=mode==='Low'?.7:1;
+  frameCost=observed=settled=0;
+  resize();
+}
 function adaptResolution(dt){
-  if(dt<=0||dt>.25)return;
+  if(save.resolution!=='Auto'||dt<=0||dt>.25)return;
   frameCost+=Math.min(.07,dt);observed++;
   // React within a burst of combat. Wait for sustained headroom before
   // growing the backing buffer again, since resizing itself costs a frame.
@@ -26,13 +36,17 @@ function adaptResolution(dt){
   if(old!==renderScale)resize();
 }
 function resize(){
-  renderer.setPixelRatio(Math.min(1.6,devicePixelRatio,1180/innerWidth,Math.sqrt(570000/(innerWidth*innerHeight)))*renderScale);
-  renderer.setSize(innerWidth,innerHeight,false);
-  camera.aspect=innerWidth/innerHeight;
+  const w=innerWidth,h=innerHeight;
+  if(!w||!h)return;
+  // High maps each display pixel to a 3D pixel, subject to WebGL's limits.
+  const nativeRatio=Math.min(devicePixelRatio,Math.min(maxViewport[0],maxBuffer)/w,
+                             Math.min(maxViewport[1],maxBuffer)/h);
+  const ratio=save.resolution==='High'?nativeRatio:
+    Math.min(nativeRatio,1.6,1180/w,Math.sqrt(570000/(w*h)))*renderScale;
+  renderer.setDrawingBufferSize(w,h,ratio);
+  camera.aspect=w/h;
   camera.updateProjectionMatrix();
 }
-resize();
-addEventListener('resize',resize);
 function unpack(data,Type=Float32Array){
   const raw=atob(data), b=new Uint8Array(raw.length);
   for(let i=0;i<raw.length;i++)b[i]=raw.charCodeAt(i);
