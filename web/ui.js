@@ -94,7 +94,7 @@ function digits(n,cls){
 }
 function hud(){
   const p=run.p,info=progress();
-  const badge={GRASS:'LloydLeafIcon',GOLD:'goldenBell',SENSEI:'scrollOff'}[p.kind]||p.kind.toLowerCase()+'_active';
+  const badge={GRASS:'LloydLeafIcon',GOLD:'goldenBell',SENSEI:'scrollOff'}[p.kind]||p.kind.toLowerCase()+'Logo';
   const hearts=Array.from({length:2+save.stats[1]},(_,i)=>imageTag(i>=2+save.stats[1]-p.hp?'hudHeart':'emptyHeart')).join('');
   document.getElementById('panel').innerHTML=
     imageTag('characterHUDPanel','plate')+imageTag(heroes[p.kind][1]+'profileHUD','face')+

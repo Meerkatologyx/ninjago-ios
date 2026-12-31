@@ -113,7 +113,8 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
             if(run.p.figure.motion!=='spin')return false;
             strike(run.p);tick(1/60);view(.05);
             if(!run.shots.some(b=>b.kind===k))return false;
-            if(run.p.kind!==k || !document.querySelector('#panel .name').src.endsWith('name'+k+'.png') ||
+            if(run.p.kind!==k || !document.querySelector('#panel .badge').src.endsWith(k.toLowerCase()+'Logo.png') ||
+               !document.querySelector('#panel .name').src.endsWith('name'+k+'.png') ||
                !document.querySelector('#powers .'+k).src.endsWith(k.toLowerCase()+'_active.png'))return false;
         }
         if(!run.bellDue||run.bell)return false;
@@ -182,7 +183,12 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
       if(!run.falling||p.hp!==hp-1||p.figure.root.visible)return false;
       for(let i=0;i<92;i++)tick(1/60);
       if(run.falling||p.face!==1||p.inv<=0||Math.abs(p.x-run.stage.PlayerRespawn[0][0])>.1)return false;
-      return run.stage.emitters.length===2;
+      if(run.stage.emitters.length!==2)return false;
+      p.hp=1;p.y=run.stage.fall-1;p.vy=-5;
+      tick(1/60);
+      if(mode!=='dying'||run.effects.length)return false;
+      deathView(1.01);
+      return mode==='results';
     }""")
     # Exercise every upgrade and both directions. Test the weapon trail
     # with a slow render step and make sure the leftover geometry expires.

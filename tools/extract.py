@@ -110,7 +110,7 @@ levels=[dict(name=x.get('value').title(),targets=[int(c.get('value')) for c in x
         for x in ET.fromstring(texts['LevelData'])[0]]
 # controls_MOVE and controls_ATTACKJUMP reference the round glyphs.
 # The iOs_ textures belong to the animated help tabs.
-for i in [27,31,41,47,48,50,57,60,72,74,77,73]:
+for i in [27,31,40,71,41,47,48,50,57,60,72,74,77,73]:
     a=read(S,i)
     im=a.image
     if i==77:im=im.crop(im.getbbox())

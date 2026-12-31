@@ -26,6 +26,7 @@ with TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
             assert monotonic()<limit,(condition,errors)
             page.wait_for_timeout(75)
 
+    assert page.evaluate("!navigator.audioSession || navigator.audioSession.type==='playback'")
     page.locator('[data-action=menu]').tap()
     wait('bgm?.track==="Theme_02" && bgm?.source?.loop && audioCtx.state==="running"')
     page.locator('[data-action=options]').tap()
@@ -58,6 +59,21 @@ with TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     page.locator('[data-action=play]').tap()
     wait('mode==="play" && run.time>0 && localStorage.getItem(saveKey)!==null')
     wait('!run.lesson && !run.introTime')
+    page.evaluate("change('SENSEI')")
+    wait("!!shieldVoice?.source?.loop")
+    page.evaluate("pause()")
+    wait("!shieldVoice && bgm.paused")
+    page.evaluate("action('resume')")
+    wait("!!shieldVoice?.source?.loop")
+    page.evaluate("change('GOLD')")
+    wait("!shieldVoice")
+    page.evaluate('''() => {
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    }''')
+    wait("audioCtx.state==='suspended' && mode==='pause' && bgm.paused")
+    page.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")
+    wait("audioCtx.state==='running' && bgm.paused")
     assert page.evaluate('mediaPlayers===0 && !document.querySelector("audio,video")')
     assert not errors,errors
     browser.close()

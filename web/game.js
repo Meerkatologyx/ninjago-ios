@@ -337,7 +337,8 @@ function tick(dt){
       p.attack=p.vy=p.vx=p.spin=p.stun=p.jumps=0;p.ground=false;
       p.figure.root.visible=false;
       if(p.figure.ribbon){p.figure.ribbon.visible=false;p.figure.samples.length=0}
-      if(!g.lesson)p.hp--;g.shake=.27;hud();
+      if(!g.lesson)p.hp--;
+      g.shake=.27;hud();
       if(p.hp<=0)beginDeath()
       return;
     }

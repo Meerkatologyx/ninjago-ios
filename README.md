@@ -21,6 +21,14 @@ Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level point
 | Tree Tops | 50 | 150 | 250 |
 | Temple of Light | 75 | 200 | 500 |
 
+## Gameplay and sound in 1.0.7
+
+The original spawners warn for one second before an enemy appears. A first pickup pulses its icon. The fourth distinct element pulses all four icons in sequence. Half a second later, the golden bell appears and the simulation stops for two seconds. The camera returns to the player after 1.5 seconds. See the supplied recording around 1:26. A fall now costs one heart during ordinary play. With lives left, the camera targets the respawn point at one second and the player returns half a second later. A fatal fall skips the combat shatter.
+
+The converter reads ten scene emitters across the six arenas. Clouds, sand, snow, mountain lights, rock fragments, dust and fire run with their scenes. In Tree Tops, entering either upper wall trigger emits ten leaves. The ice light uses the alpha channels of 32 source frames at 30 frames per second. A separate batch holds translucent particles and the player's shadow. Position spreads, light projection, particle motion, camera easing and attack visuals are approximations of Unity's output.
+
+The title loader, footer buttons, level card, options trim, character badges, upgrade portraits and rank controls use the original artwork. The startup loader is shorter on fast devices. The upgrade board follows the recording at 3:35. Gameplay includes the original loading loop, fall sound, popup cue and Sensei Wu's looping shield effect. No verified gameplay trigger was found for the ten cinematic tracks or the alternate boss swing.
+
 ## Lightning, shockwaves and defeat in 1.0.6
 
 The converter keeps the orientation and thickness of the original solid stage boxes. Jay's lightning uses a 0.2-unit radius, no gravity, no friction and full bounce. A swept collision check covers platform edges, walls, slopes and undersides. The tail follows each turn until the bolt hits an enemy or expires. The reference at 17:01–17:04 shows overlapping paths in Tree Tops.
@@ -31,7 +39,7 @@ At 1:51–1:57, the player breaks into pieces and the camera moves closer. The o
 
 ### Package size
 
-The original input occupies 64.1 MB. Seven device-specific launch images account for 14.4 MB compressed, and the original executable and DLLs account for another 11.1 MB. The 45.0 MB ARM64 adaptation uses a small native host and a different representation of meshes, textures and audio. The size difference alone cannot tell which gameplay features are present. The conversion uses the source files locally and excludes old executable code and unused launch resolutions.
+The original input occupies 64.1 MB. Seven device-specific launch images account for 14.4 MB compressed, and the original executable and DLLs account for another 11.1 MB. The 47.3 MB 1.0.7 ARM64 adaptation uses a small native host and a different representation of meshes, textures and audio. The size difference alone cannot tell which gameplay features are present. The conversion uses the source files locally and excludes old executable code and unused launch resolutions.
 
 ## Combat effects in 1.0.5
 
@@ -56,7 +64,7 @@ The four damage ranks give Jay 1, 2, 3 and 4 bolts and Zane 1, 3, 5 and 7 darts.
 
 The 3D view automatically reduces resolution during sustained slow frames. Choose **Options → 3D resolution → Low** to keep the lower setting. The HUD uses the native screen resolution in either mode. Limb meshes share a skeleton per material, additive particles share one draw call, and pieces reuse their geometry after an enemy breaks apart. Physics runs at 60 steps per second with interpolation for rendering.
 
-Starting with 1.0.4, music, intro cues and short effects share a single Web Audio context. The game requests an ambient audio session on supported devices to keep gameplay audio out of iOS Now Playing. Music follows the device’s silent mode on systems that enforce ambient audio muting. It resumes at its previous position after pausing or toggling music. The game suspends its audio when hidden.
+Starting with 1.0.4, music, intro cues and short effects share a single Web Audio context. As of 1.0.7 the iOS host requests the playback category with mixing enabled, and WebKit requests playback when supported. This lets the game use the media volume with the ringer silenced. Music and effects have separate switches under Options. No HTML media player, Now Playing metadata or background audio capability is configured. The system determines whether playback controls appear. Music resumes at its previous position after pausing or toggling music. The game suspends its audio when hidden.
 
 Music, intro cues and short effects use the supplied audio. Gameplay footage informed the timing, camera framing, tutorial prompts and menu layout. No video or audio from the recording is bundled.
 

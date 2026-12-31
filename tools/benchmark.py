@@ -8,6 +8,8 @@ import sys
 from playwright.sync_api import sync_playwright
 
 setup = """j=>{
+  let sceneSeed=501;
+  Math.random=()=>((sceneSeed=sceneSeed*16807%2147483647)/2147483647);
   save.learned=true;save.sounds=save.music=false;selected=j;start(false);
   mode='still';run.time=8;run.p.y=6;run.p.x=0;run.cx=0;run.cy=7;
   for(let i=0;i<6;i++){
@@ -16,20 +18,22 @@ setup = """j=>{
   }
   run.effects.forEach(e=>world.remove(e.obj));run.effects=[];
   if(run.sparks)run.sparks.length=0;
+  // Skip spawn effects for the steady-state comparison. Combat measures them separately.
+  if(run.puffs)run.puffs.length=0;
   burst(0,7,0xff5500,48);
   view(.02);
 }"""
 measure = """()=>{
   const gl=renderer.getContext(),buf=new Uint8Array(4),times=[];
-  for(let i=0;i<14;i++){
+  for(let i=0;i<48;i++){
     const t=performance.now();
     view(.01667);
     gl.readPixels(1,1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);
-    if(i>3)times.push(performance.now()-t);
+    if(i>=12)times.push(performance.now()-t);
   }
   times.sort((a,b)=>a-b);
   return {width:canvas.width,height:canvas.height,calls:renderer.info.render.calls,
-          median_ms:Math.round((times[4]+times[5])*5)/10};
+          median_ms:Math.round((times[17]+times[18])*5)/10};
 }"""
 # Stress the same six-enemy waves across builds. Hold render scale fixed to
 # isolate workload changes and include spawn, impact and fragment cleanup.
@@ -69,6 +73,7 @@ with sync_playwright() as playwright:
             page=browser.new_page(viewport=dict(width=844,height=390),has_touch=True,
                                   is_mobile=True,device_scale_factor=3)
             page.goto((Path(tmp)/'Payload/FinalBattle.app/www/index.html').resolve().as_uri())
+            page.wait_for_timeout(1100)
             for arena in [0,4,5]:
                 page.evaluate(setup,arena)
                 for _ in range(100):

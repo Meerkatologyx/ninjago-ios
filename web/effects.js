@@ -135,7 +135,7 @@ function launch(p,power,victims){
   if(k==='ICE')for(let i=-rank;i<=rank;i++)add([1,1,.3,.5][rank],47,0,i);
   if(k==='LIGHTNING')for(const angle of fanAngles[rank])add(1.5,40,angle*Math.PI/180);
   if(k==='EARTH')add(.51,0,0,0,[4,5.4,6.75,8.37][rank]);
-  if(k==='GOLD')add(.30,0,0,0,3.17);
+  if(k==='GOLD')add(1/3,0,0,0,3.17);
 }
 // The original lightning body is a radius .2 sphere with restitution 1,
 // no gravity and no friction. Sweep in each collider's local XY frame.
@@ -281,7 +281,11 @@ function drawShot(b){
     const f=Math.min(1,t/.167),r=b.radius*(.17+.83*f);
     // A ring texture has a transparent center and corners. The gradient
     // used for a line trail would illuminate the entire rectangular plane.
-    mote(RING,x,y+.015,2*r,2*r,white,Math.min(t/.017,(.167-t)/.15),t,0,true);
+    // Each of Cole's four upgrade prefabs adds one concentric ring.
+    for(let j=0;j<=b.rank;j++){
+      const width=2*r*(1-.17*j);
+      mote(RING,x,y+.015,width,width,white,Math.min(t/.017,(.167-t)/.15),t,0,true);
+    }
     for(let i=0;i<20;i++){
       const u=i/20,a=t-u*.125;
       if(a<0)continue;
@@ -291,6 +295,8 @@ function drawShot(b){
       mote(EMBER,px,y+.14,1.05,1.05,0xffc883,u*(.49-4*a),0,.32);
     }
   }else if(kind==='GOLD'){
+    const glow=5*Math.max(0,1-3*t);
+    mote(SPOT,x,y,glow,glow,0xffdf60,.92);
     for(let j=0;j<2;j++){
       const peak=j?.017:.033,end=j?.167:.25;
       const f=t/end,alpha=(j?.669:.994)*Math.min(t/peak,(end-t)/(end-peak));

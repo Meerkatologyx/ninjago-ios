@@ -159,13 +159,14 @@ h1,h2,p{margin:0}h1,h2{font-size:5.3vh;text-transform:uppercase;letter-spacing:-
 .settings .top{top:-4vh}
 .settings .bottom{bottom:-4vh}
 .settings .btn{background:url(pagination_Edge.png) left/4% 100% no-repeat,url(pagination_Slice.png) right/96% 100% no-repeat;border:0;box-shadow:none}
-.resultRail.stageRail{gap:min(6vw,10vh)}
+.resultRail.stageRail{animation:appear .24s ease-out;gap:min(6vw,10vh)}
 .dots{top:79.7vh}
 .pending{position:absolute;background:#ffd55a;border-radius:4vh;min-width:5.4vh;font-size:3.6vh;line-height:5.4vh;color:#16160f;text-shadow:none;left:calc(50% + min(37.5vw,54vh));top:-1vh}
 #boot{position:absolute;inset:0;background:black;display:grid;place-items:center;pointer-events:none}
 #boot>img{width:21vw;max-height:9vh}
 #boot div{position:absolute;bottom:7vh;width:24vw;height:2.6vh;background:url(loaderBar_bg.png) center/100% 100%}
 #boot div img{display:block;width:0;height:100%;object-fit:fill;transition:width .55s}
+.upgradeScreen h2 img{filter:brightness(.92) sepia(1) saturate(5) drop-shadow(0 .15vh .16vh #000)}
 .upgradeScreen .scoreboard{top:3vh;height:75vh;width:min(110vh,91vw)}
 .mentor{position:absolute;top:2%;left:2%;width:22%;height:49%}
 .cast{position:absolute;inset:14% 6% 62% 24%;display:flex;padding:0 1%;background:#1c320d99;border-radius:1vh}
@@ -185,7 +186,7 @@ h1,h2,p{margin:0}h1,h2{font-size:5.3vh;text-transform:uppercase;letter-spacing:-
 .ranks .life{background:url(lifeSlot.png) center/contain no-repeat}
 .ranks .skill{background:url(iconBgSplash.png) center/contain no-repeat}
 .ranks .dim{filter:brightness(.35) saturate(.7)}
-.ranks .stat .grades{width:48%;height:73%;justify-content:center;transform:skewX(-24deg);background:url(ratingbarBgSlice.png) center/100% 100%}
+.ranks .stat .grades{background-color:#0d3345;background-blend-mode:luminosity;width:48%;height:73%;justify-content:center;transform:skewX(-24deg);background:url(ratingbarBgSlice.png) center/100% 100%}
 .grades:before{content:"";position:absolute;inset:0 auto 0 -1%;width:3%;background:url(ratingbarBgEnd.png) left/100% 100%}
 .ranks .grades b{position:relative;flex:1;margin:0;height:100%;transform:none;background:transparent;box-shadow:inset -.35vh 0 .15vh #0006}
 .ranks .grades b.on{background:url(pointFull.png) center/131% 100%}
@@ -231,7 +232,10 @@ h1,h2,p{margin:0}h1,h2{font-size:5.3vh;text-transform:uppercase;letter-spacing:-
 .resultRail:before,.resultRail:after{content:"";position:absolute;top:0;bottom:0;width:11%;background:url(footerBar_Side.png) right/100% 100%}
 .resultRail:before{left:0}
 .resultRail:after{right:0;transform:scaleX(-1)}
-.resultRail .icon{margin-bottom:2vh;height:8.7vh;width:min(21vw,29vh);background:linear-gradient(#39393c,#0b0b0e);box-shadow:inset 0 .35vh .5vh #fff3;border:none}
+.resultRail .icon{margin-bottom:2vh;height:8.7vh;width:min(21vw,29vh);background:url(bottomBarBtn.png) center/100% 100%;box-shadow:none;border:none}
+.resultRail .icon:active{background-image:url(bottomBarBtn_Over.png)}
+.resultRail .icon img{transition:filter .167s}
+.resultRail .icon:active img{transition-duration:.083s;filter:sepia(.55) saturate(1.5) brightness(.92)}
 .resultRail .icon img{height:5.9vh;width:auto;max-width:80%}
 @keyframes boardIn{from{transform:translateY(-90vh)}}
 @keyframes railIn{from{transform:translateY(50vh)}}

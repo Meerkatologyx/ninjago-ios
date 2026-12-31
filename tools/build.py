@@ -74,7 +74,7 @@ images.update('''loaderBar_fill loaderBar_bg pointsToSpend pointFull addPointsBu
 ratingbarBgEnd ratingbarBgSlice upgradeTitleStripEnd upgradeTitleStripSlice
 profileCardGreenLloyd profileCardJay profileCardKai profileCardCole profileCardZane
 lloydTitle jayTitle kaiTitle coleTitle zaneTitle'''.split())
-images.update('''levelBox_TL levelBox_TC levelBox_ML levelBox_BL levelBox_BC noticeIconBg forwardSlash
+images.update('''bottomBarBtn bottomBarBtn_Over levelBox_TL levelBox_TC levelBox_ML levelBox_BL levelBox_BC noticeIconBg forwardSlash
 optionBoxTopCorner optionBoxTopMiddle optionBoxBottomCorner optionBoxMiddleBottom
 pagination_Edge pagination_Slice panelBGStretch bgSideHighlight lifeSlot iconBgSplash'''.split())
 images.update('result'+str(i) for i in range(13))
