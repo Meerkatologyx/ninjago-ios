@@ -154,7 +154,11 @@ print('Rigs',list(rigs),'Clips',list(clips))
 bell=node(read(S,2735))
 write('actors',dict(bell=bell,rigs=rigs,meshes=meshes,clips=clips,levels=levels))
 music=(src/(S+'.resS')).read_bytes()
-for x in objects(S,'AudioClip'):
+hud_label('POINTS TO SPEND','#ffdb65','pointsToSpend')
+for i in [3,4]:
+    a=read(shared(0),i)
+    a.image.save(out/(a.m_Name+'.png'))
+for x in [*objects(S,'AudioClip'),*objects(shared(0),'AudioClip')]:
     raw=x.get_raw_data()
     size=int.from_bytes(raw[:4],'little')
     name=raw[4:4+size].decode()
@@ -246,7 +250,7 @@ tex['elements']=tex[texture(R,33)]
 tex['trail']=tex[texture(S,28)]
 # One atlas for additive effects. Unity's additive RGB-only rings store zero alpha.
 tiles=[(R,54),(R,53),(S,59),(R,32),(S,45),(S,32),(R,58),(R,34),
-       (S,53),(S,25),(R,55),(R,56),(S,64),(R,51),(S,35),(R,61)]
+       (S,53),(S,25),(R,55),(R,56),(S,64),(shared(6),16),(shared(2),15),(R,61)]
 atlas=Image.new('RGBA',(1024,1024))
 for index,(f,i) in enumerate(tiles):
     tile=read(f,i).image.convert('RGBA')
@@ -259,9 +263,53 @@ buf=io.BytesIO()
 atlas.save(buf,'PNG')
 tex['vfx']='data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()
 
+# Straight-alpha stage particles and the human character's shadow projector.
+def pack(name,image):
+    buf=io.BytesIO()
+    image.save(buf,'PNG')
+    tex[name]='data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()
+
+ambient=Image.new('RGBA',(512,512))
+for i,(file,path) in enumerate([(S,63),(shared(2),20),(S,59),(shared(3),33),(shared(4),17),
+                                (shared(4),23),(shared(5),16),(R,45),(S,25)]):
+    im=read(file,path).image.convert('RGBA')
+    if i==7:
+        mask=im.convert('L').point(lambda x:255-x)
+        im=Image.new('RGBA',im.size,'black')
+        im.putalpha(mask)
+    if i==8:im=im.crop((0,128,512,896))
+    ambient.paste(im.resize((126,126),Image.Resampling.LANCZOS),(128*(i%4)+1,128*(i//4)+1))
+pack('ambient',ambient)
+cookies={x.read().m_Name:x for x in objects(shared(3),'Texture2D')}
+light=Image.new('L',(1024,512))
+for i in range(32):
+    frame=cookies[f'save.{i+1:02d}'].read().image.getchannel('A')
+    light.paste(frame.resize((128,128)),(128*(i%8),128*(i//8)))
+pack('caustics',light)
+
+def emitters(f):
+    for ref in objects(f,'ParticleSystem'):
+        ps=ref.read()
+        go=get(ps.m_GameObject)
+        if go.m_Name.lower().startswith('shockwave'):continue
+        transform=key(go.m_Component[0][1])
+        m=world(*transform)
+        init,shape=ps.InitialModule,ps.ShapeModule
+        box=components(read(*transform)).get('BoxCollider')
+        data=dict(name=go.m_Name,p=m[:3,3].round(4).tolist(),axis=m[:3,2].round(5).tolist(),
+                  spread=(np.abs(m[:3,:3])@[shape.boxX,shape.boxY,shape.boxZ]).round(4).tolist(),
+                  life=init.startLifetime.scalar,speed=init.startSpeed.scalar,size=init.startSize.scalar,
+                  rate=ps.EmissionModule.rate.scalar,limit=init.maxNumParticles,auto=ps.playOnAwake)
+        if box and box.m_IsTrigger:
+            center=m@[*vec(box.m_Center),1]
+            half=np.abs(m[:3,:3])@vec(box.m_Size)/2
+            data.update(trigger=np.r_[center[:2],half[:2]].round(4).tolist(),count=ps.EmissionModule.cnt0)
+        yield data
+
 for j in range(6):
     f='level'+str(j)
     stage=collections.defaultdict(list)
+    stage['emitters']=list(emitters(f))
     settings=next(objects(f,'RenderSettings')).read()
     if settings.m_Fog:
         c=settings.m_FogColor

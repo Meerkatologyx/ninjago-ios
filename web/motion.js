@@ -25,7 +25,7 @@ function introView(dt){
     if(![...textureCache.values()].every(t=>t.image?.width)&&performance.now()-g.loadAt<3500)return;
     // Initialize only the combat textures missing from the camera fly-in.
     // Upload at most one per frame while the loading panel is still visible.
-    if(!g.warmTextures)g.warmTextures=[orbMap,trailMap,fx.material.uniforms.atlas.value,
+    if(!g.warmTextures)g.warmTextures=[mist.material.uniforms.atlas.value,orbMap,trailMap,fx.material.uniforms.atlas.value,
       ...new Set(Object.values(paintCache).map(m=>m.map))];
     if(g.warmTextures.length){
       const map=g.warmTextures.pop();
@@ -44,6 +44,7 @@ function introView(dt){
   camera.rotation.set(rot.x*(1-f),rot.y*(1-f),rot.z*(1-f),'YXZ');
   camera.fov=60-13*f;camera.updateProjectionMatrix();
   moveStage(dt);
+  sprites=0;drawAmbient();finishBatch(fx,sprites);
   renderer.render(scene,camera);
   if(g.introTime>=4)enterArena();
 }
@@ -60,6 +61,7 @@ function enterArena(){
   if(save.learned===false)g.lesson=1;
   else enableItems();
   sfx('pickup_green_blade');
+  puff(g.p.x,g.p.y+1);
   burst(g.p.x,g.p.y+1,heroes.GRASS[3],18);
   animate(g.p,.12);view(0);
 }

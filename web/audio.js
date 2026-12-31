@@ -26,7 +26,7 @@ function primeEffects(){
     return;
   }
   if(!window.AudioContext)return;
-  try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch{}
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
   try{audioCtx=new AudioContext()}catch{return}
   audioCtx.resume().catch(()=>{});
   const queue=Object.keys(cues).filter(id=>!id.startsWith('Ninjago_'));
@@ -75,6 +75,7 @@ function stopIntro(){
   introVoice=null;
 }
 function stopEffects(){
+  shieldAudio(false);
   stopIntro();
   for(const voice of voices)voice.stop();
   voices.clear();
@@ -95,4 +96,16 @@ async function sfx(id){
   }
   const gain=id.includes('footstep')?.35:id.endsWith('_attack')?.48:.7;
   voices.add(playBuffer(clip,gain));
+}
+
+// The aura owns its loop independently of the one-shot voice limit.
+let shieldVoice=null;
+async function shieldAudio(enabled){
+  shieldVoice?.source?.stop();
+  shieldVoice=null;
+  if(!enabled||!audioCtx||!save.sounds||document.hidden)return;
+  const ticket=shieldVoice={};
+  const clip=decoded.get('force_field')||await decodeCue('force_field');
+  if(clip&&shieldVoice===ticket&&mode==='play'&&run?.p.kind==='SENSEI')
+    ticket.source=playBuffer(clip,.42,true);
 }

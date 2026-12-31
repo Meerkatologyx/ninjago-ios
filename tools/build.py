@@ -12,6 +12,7 @@ def build_linux():
     stubs={
         'UIKit':['_UIApplicationMain']+['_OBJC_'+prefix+'CLASS_$_'+name for prefix in ('','META') for name in ('UIWindow','UIScreen','UIViewController','UIResponder')],
         'Foundation':['_OBJC_CLASS_$_NSBundle','_OBJC_METACLASS_$_NSObject'],
+        'AVFoundation':['_OBJC_CLASS_$_AVAudioSession','_AVAudioSessionCategoryPlayback'],
         'WebKit':['_OBJC_CLASS_$_WKWebView','_OBJC_CLASS_$_WKWebViewConfiguration'],
         'CoreFoundation':['___CFConstantStringClassReference'],
         'libobjc.A':['__objc_empty_cache']+['_objc_'+fn for fn in ('autoreleasePoolPop','autoreleasePoolPush','storeStrong','retainAutoreleasedReturnValue','unsafeClaimAutoreleasedReturnValue','release','msgSend','alloc')],
@@ -38,12 +39,12 @@ if os.getenv('IOS_HOST'):
     copyfile(os.environ['IOS_HOST'],binary)
     assert binary.read_bytes()[:8]==bytes.fromhex('cffaedfe0c000001')
 elif platform.system()=='Darwin':
-    run(['xcrun','--sdk','iphoneos','clang','-target','arm64-apple-ios15.0','-Os','-fobjc-arc','native/main.m','-framework','Foundation','-framework','UIKit','-framework','WebKit','-o',binary],check=True)
+    run(['xcrun','--sdk','iphoneos','clang','-target','arm64-apple-ios15.0','-Os','-fobjc-arc','native/main.m','-framework','Foundation','-framework','UIKit','-framework','AVFoundation','-framework','WebKit','-o',binary],check=True)
 else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
 info=dict(CFBundleIdentifier='org.meerkatologyx.finalbattle',CFBundlePackageType='APPL',
           CFBundleName='FinalBattle',CFBundleExecutable='FinalBattle',CFBundleDisplayName='Ninjago',
-          CFBundleVersion='7',CFBundleShortVersionString='1.0.6',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleVersion='8',CFBundleShortVersionString='1.0.7',CFBundleInfoDictionaryVersion='6.0',
           CFBundleDevelopmentRegion='en',CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,
           MinimumOSVersion='15.0',UIDeviceFamily=[1,2],UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=orient,UIRequiresFullScreen=True,UILaunchScreen={},
@@ -68,7 +69,14 @@ images.update(e+'_'+state for e in ('earth','lightning','fire','ice') for state 
 images.update('''left right attack jump goldenBell characterHUDPanel characterNameBGslice characterHUDswirl
 holsterBG scrollBarFull scrollOn scrollOff xpBar xpBarHoleFill earthLogo fireLogo iceLogo lightningLogo'''.split())
 images.update('sparklesAtlas newMedalAtlas upgradePip fullUpgradeBar iOs_attack iOs_jump iOs_left iOs_right skipIcon'.split())
-images.update('ninjagoTitleLogo loaderWheel4 loaderBgCircle blueSpeed blueDamage blueLife senseiWuStand characterUpgradeNinjas'.split())
+images.update('ninjagoTitleLogo loaderWheel4 loaderBgCircle blueSpeed blueDamage blueLife senseiWuStand'.split())
+images.update('''loaderBar_fill loaderBar_bg pointsToSpend pointFull addPointsButtonOff addPointsButtonOver
+ratingbarBgEnd ratingbarBgSlice upgradeTitleStripEnd upgradeTitleStripSlice
+profileCardGreenLloyd profileCardJay profileCardKai profileCardCole profileCardZane
+lloydTitle jayTitle kaiTitle coleTitle zaneTitle'''.split())
+images.update('''levelBox_TL levelBox_TC levelBox_ML levelBox_BL levelBox_BC noticeIconBg forwardSlash
+optionBoxTopCorner optionBoxTopMiddle optionBoxBottomCorner optionBoxMiddleBottom
+pagination_Edge pagination_Slice panelBGStretch bgSideHighlight lifeSlot iconBgSplash'''.split())
 images.update('result'+str(i) for i in range(13))
 images.update('''topCorner_Upgrade topMiddle_Upgrade bottomCorner_Upgrade bottomMiddle_Upgrade
 footerBar_Center footerBar_Side xpBarBG textStripEnd textStripSlice
@@ -87,13 +95,13 @@ pl_roll pl_land pl_footstep_01 pl_footstep_02 pl_footstep_03 pl_footstep_04 pl_j
 enemy_die_09 enemy_die_10 element_pickup_spawn_short force_field gui_back message_popup'''.split())
 sounds.update('enemy_attack_0'+str(i) for i in range(2,10))
 sounds.update(prefix+str(i) for prefix in ['garmadon_take_hit_0','take_hit_0'] for i in range(2,5))
-resources={'sheets.js','motion.js','effects.js','Three-LICENSE.txt','three.min.js','textures.js','actors.js','index.html','style.css',
+resources={'sheets.js','motion.js','effects.js','ambient.js','Three-LICENSE.txt','three.min.js','textures.js','actors.js','index.html','style.css',
            'ui.js','game.js','render.js','audio.js'}
 resources.update('stage'+str(i)+'.js' for i in range(6))
 resources.update(i+'.png' for i in images)
 # Embed the original compressed songs and WAV cues for file-origin Web Audio.
 # Avoid media elements and network requests even for the intro sequences.
-sounds.add('pickup_green_blade')
+sounds.update(['pickup_green_blade','Ninjago_Battle_LoadingLoop'])
 clips={i:base64.b64encode((www/(i+'.wav')).read_bytes()).decode()
        for i in sorted(sounds)}
 for track in ('Ninjago_Battle_01','Ninjago_Theme_02'):

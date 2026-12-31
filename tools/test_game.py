@@ -33,6 +33,7 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
             assert monotonic()<limit,(expr,errors)
             page.wait_for_timeout(50)
     def press(action):
+        assert not errors,errors
         print('Testing',action,flush=True)
         page.locator('[data-action="'+action+'"]').last.tap()
     def check(expr):
@@ -115,7 +116,14 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
             if(run.p.kind!==k || !document.querySelector('#panel .name').src.endsWith('name'+k+'.png') ||
                !document.querySelector('#powers .'+k).src.endsWith(k.toLowerCase()+'_active.png'))return false;
         }
-        if(!run.bell)return false;
+        if(!run.bellDue||run.bell)return false;
+        for(let i=0;i<32&&run.bellView==null;i++)tick(1/60);
+        if(!run.bell||run.bellView!==0)return false;
+        const clock=run.time;
+        bellCamera(.65);
+        if(Math.abs(camera.position.z-10)>.001||run.time!==clock)return false;
+        bellCamera(1.35);
+        if(run.bellView!==null||run.time!==clock||run.items.at(-1).kind!=='GOLD')return false;
         collect(run.items.pop());view(.1);
         if(run.p.kind!=='GOLD')return false;
         strike(run.p);
@@ -127,6 +135,7 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     press('end')
     press('menu')
     press('upgrade')
+    check('document.querySelectorAll(".cast div").length===5')
     press('buy0')
     check('save.stats[0]===0 && save.grades[0]===1')
     page.evaluate("xp(100);for(let i=0;i<4;i++)action('buy0')")
@@ -157,6 +166,23 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
         renderer.render(scene,camera);fig.remove();
       }
       return renderer.getContext().getError()===0
+    }""")
+    check("""() => {
+      selected=4;start(false);
+      for(let i=0;i<20;i++)tick(1/60);
+      if(run.warnings.length!==1||run.enemies.length||!run.puffs.some(p=>p.warning))return false;
+      for(let i=0;i<55;i++)tick(1/60);
+      if(run.warnings.length||run.enemies.length!==1)return false;
+      const p=run.p,e=run.triggers[0];
+      p.x=e.trigger[0];p.y=21;wallEntry(p);wallEntry(p);
+      if(run.leaves.length!==1||e.count!==10)return false;
+      p.x=0;p.y=run.stage.fall-1;p.vy=-5;
+      const hp=p.hp;
+      tick(1/60);view(.01);
+      if(!run.falling||p.hp!==hp-1||p.figure.root.visible)return false;
+      for(let i=0;i<92;i++)tick(1/60);
+      if(run.falling||p.face!==1||p.inv<=0||Math.abs(p.x-run.stage.PlayerRespawn[0][0])>.1)return false;
+      return run.stage.emitters.length===2;
     }""")
     # Exercise every upgrade and both directions. Test the weapon trail
     # with a slow render step and make sure the leftover geometry expires.

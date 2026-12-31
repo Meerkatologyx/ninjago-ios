@@ -2,9 +2,20 @@
 #if __has_include(<UIKit/UIKit.h>)
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#import <AVFoundation/AVFoundation.h>
 #else
 #import "interfaces.h"
 #endif
+
+// Foreground game audio follows media volume even when the ringer is muted.
+// Keep other apps' audio mixable and do not request background playback.
+static void enableGameAudio(void) {
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    if ([session setCategory:AVAudioSessionCategoryPlayback
+                 withOptions:AVAudioSessionCategoryOptionMixWithOthers error:0]) {
+        [session setActive:1 error:0];
+    }
+}
 
 @interface Controller : UIViewController
 @end
@@ -30,10 +41,17 @@
 @end
 @implementation GameDelegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+    enableGameAudio();
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.rootViewController = [Controller new];
     [self.window makeKeyAndVisible];
     return 1;
+}
+- (void)applicationDidBecomeActive:(UIApplication *)app {
+    enableGameAudio();
+}
+- (void)applicationDidEnterBackground:(UIApplication *)app {
+    [[AVAudioSession sharedInstance] setActive:0 error:0];
 }
 @end
 int main(int argc, char **argv) {

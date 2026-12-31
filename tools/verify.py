@@ -33,8 +33,11 @@ with zipfile.ZipFile(path) as ipa:
     assert p==32+size and 0x80000028 in commands # LC_MAIN
     assert struct.unpack_from('<II',commands[0x32],8)==(2,15<<16) # iOS device
     assert all(any(l.endswith('/'+name) for l in libs) for name in ['UIKit','WebKit','Foundation'])
+    assert any('/AVFoundation.framework/' in lib or '/AVFAudio.framework/' in lib for lib in libs)
+    assert b'_AVAudioSessionCategoryPlayback' in data and b'setCategory:withOptions:error:' in data
+    assert 'audio' not in info.get('UIBackgroundModes',[])
     assert not any(n.endswith(('.dll','.assets','.ipa','.mobileprovision')) or 'iTunesMetadata' in n for n in names)
     web=base+'www/'
-    for asset in ['index.html','audio.js','motion.js','effects.js','sounds.js','sheets.js','game.js','style.css','ui.js','render.js','textures.js','actors.js','three.min.js']+['stage%d.js'%i for i in range(6)]:
+    for asset in ['index.html','audio.js','motion.js','effects.js','ambient.js','sounds.js','sheets.js','game.js','style.css','ui.js','render.js','textures.js','actors.js','three.min.js']+['stage%d.js'%i for i in range(6)]:
         assert len(ipa.read(web+asset))>0
     print(path.name,info['CFBundleIdentifier'],'ARM64 iOS 15+',len(names),'entries, no provisioning profile')

@@ -24,11 +24,11 @@ fx.material.uniforms.atlas.value.generateMipmaps=false;
 fx.material.uniforms.atlas.value.minFilter=T.LinearFilter;
 fx.material.forceSinglePass=true;
 fx.visible=false;fx.frustumCulled=false;fx.renderOrder=4;world.add(fx);
-let sprites=0;
+let sprites=0,batch=fxGeo;
 function mote(tile,x,y,w,h,color,alpha,angle=0,z=-.54,ground=false){
   if(sprites>=capacity||alpha<=.005||w===0||h===0)return;
   const c=Math.cos(angle),s=Math.sin(angle),u=tile%4*.25,v=1-(tile>>2)*.25;
-  const {position,uv,rgba}=fxGeo.attributes;
+  const {position,uv,rgba}=batch.attributes;
   for(let i=0;i<4;i++){
     const right=i===1||i===2,top=i>=2,j=sprites*4+i;
     const a=(right?.5:-.5)*w,b=(top?.5:-.5)*h,d=a*s+b*c;
@@ -87,12 +87,20 @@ function floatItem(item){
 function drawItem(item){
   const {kind,obj}=item,{x,y}=obj.position,t=run.time+item.phase;
   if(kind==='GOLD'){
+    const age=run.time-item.born;
     obj.rotation.y=t*2;
+    for(let i=0;i<50;i++){
+      const u=i<30?age:age-(i-30)/20;
+      if(u<0||i<30&&u>=1)continue;
+      const f=u%1,d=.27*(1-f),r=.4+f*1.5;
+      mote(STAR,x+r*Math.sin(i*23),y+r*Math.cos(i*23),d,d,0xffe676,1-f,i+f*5,-.65);
+    }
     mote(EMBER,x,y,4,5,white,1,.6*t,.5);
     mote(STAR,x,y,2.5,2.5,0xffe544,.65+.3*Math.sin(t*5),t,-1);
     return;
   }
-  obj.material.uniforms.flash.value=clamp((1-run.time+item.born)*1.1,0,1);
+  const age=run.time-item.born;
+  obj.material.uniforms.flash.value=age<.2?1-.535*age:Math.max(0,.893*(1-age)/.8);
   if(Math.abs(x-run.cx)>camera.aspect*7+2||Math.abs(y-run.cy)>8)return;
   mote(SPOT,x,y,2.3,2.3,heroes[kind][3],.65,0,.6);
   if(kind==='FIRE'){
@@ -119,7 +127,7 @@ function launch(p,power,victims){
   const k=p.kind,rank=save.stats[0],dir=p.face;
   function add(duration,speed=0,angle=0,row=0,radius=0){
     const x=p.x+(speed?dir*(.85-.83*Math.abs(row)):0),y=p.y+(k==='EARTH'?.08:1)+row*.5;
-    run.shots.push({kind:k,x,y,ox:x,oy:y,dir,power,victims,age:0,duration,radius,
+    run.shots.push({kind:k,rank,x,y,ox:x,oy:y,dir,power,victims,age:0,duration,radius,
       turns:k==='LIGHTNING'?[{x,y,t:0}]:null,vx:dir*speed*Math.cos(angle),vy:speed*Math.sin(angle),delay:speed?.065:0});
   }
   if(k==='GRASS')add(.43);
@@ -185,7 +193,7 @@ function stepBolt(b,dt,t){
     b.x+=hit.nx*.001;b.y+=hit.ny*.001;
   }
   if(t>=b.duration)b.ended=t;
-  if(b.ended)burst(b.x,b.y,0xffd362,8);
+  if(b.ended)impact(b);
   return true;
 }
 function drawBolt(b,t){
@@ -211,6 +219,7 @@ function advanceShot(b,dt){
   if(b.age<=b.delay)return true;
   const t=b.age-b.delay;
   if(b.turns)return stepBolt(b,dt,t);
+  if(b.kind==='FIRE'&&t>(b.ended||b.duration))return t<.2+[.2,.4,.6,.7][b.rank];
   if(t>b.duration+(b.vx?.24:0))return false;
   if(b.ended)return t-b.ended<.24;
   if(b.kind==='GRASS')return true;
@@ -231,28 +240,48 @@ function advanceShot(b,dt){
     if(b.kind==='ICE')a.freeze=1.5;
     if(b.kind==='FIRE'||b.kind==='ICE'){b.ended=t;break}
   }
+  if(b.ended&&b.kind==='ICE')impact(b);
   return true;
+}
+function impact(b){
+  run.impacts.push({x:b.x,y:b.y,ice:b.kind==='ICE',born:run.time});
+}
+function drawImpacts(){
+  const list=run.impacts;
+  let n=0;
+  for(const hit of list){
+    const {x,y,ice}=hit,t=run.time-hit.born;
+    if(t>=.5)continue;
+    list[n++]=hit;
+    const fade=1-2*t;
+    mote(SPOT,x,y,5,5,white,1-t/(ice?.3:.2));
+    for(let i=0;i<(ice?20:30);i++){
+      const a=i*2.4,d=t*(ice?5:10)*(.45+seed(i)*.55);
+      mote(ice?SNOW:STAR,x+d*Math.cos(a),y+d*Math.sin(a),ice?.28:.38,ice?.28:.15,
+        ice?white:0xffde74,fade,a+t*4);
+    }
+  }
+  list.length=n;
 }
 function drawShot(b){
   const {x,y,dir,kind}=b,t=b.age-b.delay;
   if(t<=0)return;
   if(b.turns){drawBolt(b,t);return}
   const fade=b.ended?1-(t-b.ended)/.24:1;
-  if(fade<=0)return;
+  if(fade<=0&&kind!=='FIRE')return;
   if(kind==='GRASS'){
     for(let i=0;i<7;i++){
       const f=(t-.018*i)/.32;
       if(f<=0||f>=1)continue;
       const d=.65+1.9*f;
-      mote(SWIRL,x+dir*(.65+2.67*f+.45*Math.sin(i*24)),y+.46*Math.cos(i*17+f*4)+f*.58,
+      mote(14,x+dir*(.65+2.67*f+.45*Math.sin(i*24)),y+.46*Math.cos(i*17+f*4)+f*.58,
         d,d*(.64+.35*Math.sin(i*6.7)),0x77ff33,.69*(1-f*f),5*f+i);
     }
   }else if(kind==='EARTH'){
-    const f=Math.min(1,t/.12),r=b.radius*f;
+    const f=Math.min(1,t/.167),r=b.radius*(.17+.83*f);
     // A ring texture has a transparent center and corners. The gradient
     // used for a line trail would illuminate the entire rectangular plane.
-    mote(RING,x,y+.015,2*r,2*r,white,1.66-t*5,t,0,true);
-    mote(RING,x,y+.02,1.94*r,1.94*r,0xffefda,.7-t*2,-t,0,true);
+    mote(RING,x,y+.015,2*r,2*r,white,Math.min(t/.017,(.167-t)/.15),t,0,true);
     for(let i=0;i<20;i++){
       const u=i/20,a=t-u*.125;
       if(a<0)continue;
@@ -263,20 +292,21 @@ function drawShot(b){
     }
   }else if(kind==='GOLD'){
     for(let j=0;j<2;j++){
-      const f=(t-j*.036)/.27;
-      if(f<=0||f>=1)continue;
-      const d=1.65+f*(j?6.2:8.4);
-      mote(HALO,x,y,d,d,0xffad0b,1.52*(1-f*f),j-t*2);
-      mote(GLOW,x,y,d*.97,d*.97,0xffc41a,.72*(1-f),t*3);
+      const peak=j?.017:.033,end=j?.167:.25;
+      const f=t/end,alpha=(j?.669:.994)*Math.min(t/peak,(end-t)/(end-peak));
+      const d=j?3.4+6.6*f:1.35+7.65*f;
+      mote(HALO,x,y,d,d,0xffad0b,alpha,j-t*2);
+      mote(GLOW,x,y,d*.97,d*.97,0xffc41a,alpha*.6,t*3);
     }
   }else if(kind==='FIRE'){
-    for(let i=0;i<23;i++){
-      const lag=i*.007;
-      if(lag>t)break;
-      const age=lag+(b.ended?t-b.ended:0),r=1.1+age*5;
-      const px=x-dir*lag*13+.45*Math.sin(i*7),py=y+.57*Math.cos(i*17)+1.8*age;
-      mote(FLAME,px,py,r,r,0xffd480,1.08-age*3.7,i+age*6);
-      if(i%3===0)mote(EMBER,px,py,r,r,0xffcd79,.85-age*3);
+    const life=[.2,.4,.6,.7][b.rank],size=[2.5,3,4,6][b.rank];
+    for(let i=0;i<5;i++){
+      const age=t-i/20;
+      if(age<0||age>=life)continue;
+      const f=age/life,r=size*(1-.42*f);
+      const px=b.ox+dir*(20*age+.27*Math.sin(i*7)),py=b.oy+.5*Math.cos(i*17)+f*.7;
+      mote(FLAME,px,py,r,r,0xffd480,1-f,i+age*6);
+      mote(EMBER,px,py,r*.77,r*.77,0xffcd79,.67*(1-f));
     }
   }else{
     const length=Math.min(5,Math.abs(x-b.ox)),cx=x-dir*length*.5;
@@ -291,7 +321,7 @@ function drawShot(b){
   }
 }
 function drawEffects(dt){
-  sprites=0;
+  sprites=0;batch=fxGeo;
   const {p,time,shield}=run;
   for(const b of run.shots)drawShot(b);
   if(p.spin>0){
@@ -317,6 +347,6 @@ function drawEffects(dt){
   }
   for(const item of run.items)drawItem(item);
   updateSparks(dt);
-  fx.visible=sprites>0;fxGeo.setDrawRange(0,sprites*6);
-  if(sprites)for(const attribute of Object.values(fxGeo.attributes))attribute.needsUpdate=true;
+  drawImpacts();drawAmbient();
+  finishBatch(fx,sprites);
 }

@@ -85,6 +85,7 @@ function stageView(j){
     if(b.lm){
       m.lightMap=texture(b.lm,undefined,true);
       m.lightMap.channel=1;
+      if(j===2)iceLight(m);
       // Account for the original gamma-space lighting in the two bright
       // outdoor arenas. Leave the sky and non-lightmapped objects unchanged.
       m.lightMapIntensity=j===0?3.7:j===4?4.4:6.4;

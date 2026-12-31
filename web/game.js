@@ -86,7 +86,7 @@ function change(kind){
   a.attack=0;a.inv=.55;
   run.special=kind==='SENSEI'||kind==='GOLD'?15:0;
   setShield(a);
-  if(run.special)sfx('force_field');
+  shieldAudio(kind==='SENSEI');puff(a.x,a.y+1);
   burst(a.x,a.y+1,heroes[kind][3],28);hud();
 }
 function spawnItem(i,kind){
@@ -94,43 +94,65 @@ function spawnItem(i,kind){
   let obj;
   if(kind==='GOLD'){
     const bell=actors.bell;
-    obj=new T.Mesh(shape(bell.mesh),paint(bell.mat));obj.scale.fromArray(bell.s);
+    const enamel=paint(bell.mat);
+    enamel.emissiveMap=enamel.map;enamel.emissive.setRGB(.79,.75,.15);
+    obj=new T.Mesh(shape(bell.mesh),enamel);obj.scale.fromArray(bell.s);
     world.add(obj);
-  }else obj=orb(kind);
+  }else{obj=orb(kind);puff(x,y)}
   const item={obj,kind,i,x,y,born:run.time,phase:Math.random()*Math.PI*2};
   floatItem(item);run.items.push(item);
 }
 function collect(item){
   const g=run;
+  const first=!g.got.has(item.kind);
   g.count++;save.items++;removeItem(item);
   if(item.kind==='GOLD'){
     g.got.clear();g.bell=false;sfx('pickup_golden_bell');change('GOLD');xp(20);
   }else{
-    g.scroll++;g.got.add(item.kind);
+    g.scroll++;
     g.respawn.push({i:item.i,time:g.time+5.5});
     if(g.scroll===10){g.scroll=0;change('SENSEI');sfx('pickup_scroll')}
-    else{change(item.kind);sfx('pickup_'+item.kind.toLowerCase()+'_blade')}
-    if(g.got.size===4&&!g.bell){g.bell=true;spawnItem(-1,'GOLD');sfx('gold_bell_appears');toast('Golden bell above!')}
+    else{
+      change(item.kind);sfx('pickup_'+item.kind.toLowerCase()+'_blade');
+      if(first){
+        g.got.add(item.kind);
+        g.pulseAt=g.time;g.pulseKind=item.kind;
+        if(g.got.size===4&&!g.bell)g.bellDue=g.time+.5;
+      }
+    }
     xp(1);
   }
   hud();
-  const icon=document.querySelector('#powers .'+item.kind);
-  if(icon){
-    icon.style.zIndex=2;
-    icon.animate([{transform:'scale(1)'},{transform:'scale(2.45)',filter:'brightness(2.5)',offset:.26},
-      {transform:'scale(1)'}],{duration:510,easing:'ease-out'});
-  }
 }
-function spawnEnemy(){
-  const g=run,d=g.stage;
-  const type=d.wave[g.wave%d.wave.length],points=d.EnemySpawner;
-  const [x,y]=points[(g.wave*7+Math.floor(g.wave/points.length))%points.length];
-  g.wave++;
-  const a=body(['','ENEMY1','ENEMY2','ENEMY3','BOSS1','BOSS2'][type],x,y,[0,1,2,3,5,10][type]);
-  g.enemies.push(a);
-  burst(x,y,0xbbb3a0);sfx('enemy_spawn_short');
+function revealBell(){
+  const g=run;
+  g.bellDue=null;g.bell=true;g.bellView=0;
+  spawnItem(-1,'GOLD');sfx('gold_bell_appears');hud();
+}
+function bellCamera(dt){
+  // Independent camera clock. Preserve the pose, simulation and spawn timers.
+  run.bellView=Math.min(2,run.bellView+dt);
+  view(0);
+  if(run.bellView>=2)run.bellView=null;
+}
+function nextEnemy(){
+  const g=run,d=g.stage,type=d.wave[g.wave%d.wave.length],points=d.EnemySpawner;
+  const top=Math.max(...points.map(p=>p[1]));
+  const options=points.filter(p=>type>=4?p[1]>=top-2:p!==g.lastSpawn);
+  const point=options[(g.wave*7+Math.floor(g.wave/points.length))%options.length]||points[0];
+  g.lastSpawn=point;g.wave++;
   const [slow,fast,delay,ramp]=d.rate;
   g.next=g.time+(g.special>0?1:slow+(fast-slow)*clamp((g.time-delay)/ramp,0,1));
+  return {type,point,due:g.time+1};
+}
+function warnEnemy(){
+  const entry=nextEnemy(),[x,y]=entry.point;
+  run.warnings.push(entry);
+  puff(x,y+1,true);sfx('enemy_spawn_short');
+}
+function spawnEnemy({type,point:[x,y]}=nextEnemy()){
+  const a=body(['','ENEMY1','ENEMY2','ENEMY3','BOSS1','BOSS2'][type],x,y,[0,1,2,3,5,10][type]);
+  run.enemies.push(a);puff(x,y+1);
 }
 // Warm the enemy atlas, instancing shader, hit flash and trail while the
 // loader is up. Keep these materials alive through replay in this arena.
@@ -158,7 +180,8 @@ function start(withIntro=true){
   const [x,y]=stage.PlayerRespawn[0];
   toastEnd=0;
   run={stage,p:body('GRASS',x,y,2+save.stats[1]),enemies:[],items:[],sparks:[],effects:[],shots:[],respawn:[],
-    wave:0,next:1.1,time:0,count:0,kills:0,scroll:0,special:0,got:new Set(),bell:false,shake:0,pulse:0,
+    puffs:[],warnings:[],leaves:[],impacts:[],triggers:stage.emitters.filter(e=>e.trigger),
+    wave:0,next:.1,time:0,count:0,kills:0,scroll:0,special:0,got:new Set(),bell:false,shake:0,pulse:0,
     walls:stage.walls?[Math.min(...stage.walls)+.38,Math.max(...stage.walls)-.38]:[-12.2,12.2],
     cx:x,cy:y+1,firstMedal:medal(selected),startXP:save.xp,startLevel:progress().level};
   save.stage=selected;persist();
@@ -174,7 +197,7 @@ function clearRun(){
   for(const item of run.items)removeItem(item);
   clearDebris();
   if(run.shield)world.remove(run.shield);
-  fx.visible=false;
+  fx.visible=mist.visible=false;shieldAudio(false);
   run=null;
 }
 function physics(a,dx,dt,human){
@@ -204,11 +227,12 @@ function physics(a,dx,dt,human){
     }
     a.apex=floor;a.vy=0;a.y=floor;a.jumps=0;a.climb=0}
   if(a.y>22.5){a.y=22.5;a.vy=Math.min(a.vy,0)}
+  wallEntry(a);
   a.stun-=dt;a.inv-=dt;a.cool-=dt;a.attack-=dt;a.freeze-=dt;
 }
 function hurts(a){
   const g=run,p=g.p;
-  if(p.inv>0||g.special>0||mode!=='play')return;
+  if(g.falling||p.inv>0||g.special>0||mode!=='play')return;
   p.hp--;p.inv=1.65;p.stun=.2;p.vx=a?Math.sign(p.x-a.x)*9:0;p.vy=6;
   g.scroll=Math.max(0,g.scroll-1);hud();
   if(p.hp<=0){sfx('pl_die');beginDeath();return}
@@ -278,7 +302,7 @@ function enemy(a,dt){
     }
   }
   physics(a,speed,dt,false);
-  if(a.y<run.stage.fall-1){[a.x,a.y]=run.stage.EnemySpawner[0];a.vy=0}
+  if(a.y<run.stage.fall){a.hp=0;a.figure.remove()}
 }
 function tick(dt){
   const g=run,p=g.p;
@@ -286,33 +310,53 @@ function tick(dt){
   if(g.lesson&&!g.hintShown&&g.time>=2){g.hintShown=true;tutorialStep()}
   if(toastEnd&&g.time>toastEnd){document.getElementById('toast').style.opacity=0;toastEnd=0}
   if(g.special>0&&(g.special-=dt)<=0){change('GRASS');sfx('special_char_end')}
-  if(!g.lesson&&g.time>=g.next&&g.enemies.length<9)spawnEnemy();
-  let dir=Number(pad.has('right'))-Number(pad.has('left'));
-  if(dir)p.face=dir;
-  if(wantsJump&&p.spin<=0&&p.stun<=0&&(p.ground||p.jumps<2||p.wall)){
-    if(p.wall){p.vx=-p.face*8;p.face*=-1;p.stun=.22;p.jumps=0}
-    p.jumps++;p.vy=18;p.ground=false;p.launch=motions.jump_launch.duration;
-    sfx(p.jumps===1?'pl_jump_0'+(1+Math.floor(Math.random()*3)):'pl_jump_extended');
-  }
-  wantsJump=false;
-  physics(p,dir*(7+save.stats[2]),dt,true);
-  if(p.y<g.stage.fall){
-    hurts(null);if(mode!=='play')return;
-    [p.x,p.y]=g.stage.PlayerRespawn[0];p.vy=p.vx=0;p.jumps=0;
-  }
-  if((pad.has('attack')||queuedAttack)&&p.spin<=0&&p.cool<=0&&p.stun<=0){strike(p);queuedAttack=false}
-  for(const item of g.items)floatItem(item);
-  if(!g.lesson&&g.special<=0&&p.spin<=0){
-    for(let i=g.items.length-1;i>=0;i--){
-      const item=g.items[i],pos=item.obj.position;
-      if(Math.abs(pos.x-p.x)<.93&&Math.abs(pos.y-p.y-.9)<1.35){g.items.splice(i,1);collect(item);break}
+  if(g.bellDue&&g.time>=g.bellDue){revealBell();return}
+  if(!g.lesson&&g.time>=g.next&&g.enemies.length+g.warnings.length<9)warnEnemy();
+  while(g.warnings.length&&g.warnings[0].due<=g.time)spawnEnemy(g.warnings.shift());
+  if(g.falling){
+    if(g.time>=g.falling-.5)[p.x,p.y]=g.stage.PlayerRespawn[0];
+    if(g.time>=g.falling){
+      g.falling=0;p.face=1;p.inv=1.65;p.apex=p.y;p.climb=0;
+      p.prevX=p.x;p.prevY=p.y;
+      puff(p.x,p.y+1);sfx('pickup_'+(p.kind==='GRASS'?'green':p.kind.toLowerCase())+'_blade');
     }
-    while(g.respawn.length&&g.respawn[0].time<g.time){
-      const {i}=g.respawn.shift();const choices=elements.filter(k=>k!==p.kind);spawnItem(i,choices[Math.floor(Math.random()*choices.length)]);sfx('element_pickup_spawn_short');
+  }
+  if(!g.falling){
+    const dir=Number(pad.has('right'))-Number(pad.has('left'));
+    if(dir)p.face=dir;
+    if(wantsJump&&p.spin<=0&&p.stun<=0&&(p.ground||p.jumps<2||p.wall)){
+      if(p.wall){p.vx=-p.face*8;p.face*=-1;p.stun=.22;p.jumps=0}
+      p.jumps++;p.vy=18;p.ground=false;p.launch=motions.jump_launch.duration;
+      sfx(p.jumps===1?'pl_jump_0'+(1+Math.floor(Math.random()*3)):'pl_jump_extended');
+    }
+    wantsJump=false;
+    physics(p,dir*(7+save.stats[2]),dt,true);
+    if(p.y<g.stage.fall){
+      sfx('gui_start');clearInput();g.falling=g.time+1.5;
+      if(g.special>0)change('GRASS');
+      p.attack=p.vy=p.vx=p.spin=p.stun=p.jumps=0;p.ground=false;
+      p.figure.root.visible=false;
+      if(p.figure.ribbon){p.figure.ribbon.visible=false;p.figure.samples.length=0}
+      if(!g.lesson)p.hp--;g.shake=.27;hud();
+      if(p.hp<=0)beginDeath()
+      return;
+    }
+    if((pad.has('attack')||queuedAttack)&&p.spin<=0&&p.cool<=0&&p.stun<=0){strike(p);queuedAttack=false}
+    for(const item of g.items)floatItem(item);
+    if(!g.lesson&&g.special<=0&&p.spin<=0){
+      for(let i=g.items.length-1;i>=0;i--){
+        const item=g.items[i],pos=item.obj.position;
+        if(Math.abs(pos.x-p.x)<.93&&Math.abs(pos.y-p.y-.9)<1.35){g.items.splice(i,1);collect(item);break}
+      }
+      while(g.respawn.length&&g.respawn[0].time<g.time){
+        const {i}=g.respawn.shift();const choices=elements.filter(k=>k!==p.kind);
+        spawnItem(i,choices[Math.floor(Math.random()*choices.length)]);sfx('element_pickup_spawn_short');
+      }
     }
   }
   g.pulse=Math.max(0,g.pulse-dt);
   for(const a of g.enemies){
+    if(a.hp<=0)continue;
     if(a.flash>0)a.flash-=dt;
     if(p.kind==='SENSEI'&&a.hp>0&&Math.hypot(a.x-p.x,a.y-p.y)<2.55&&!(a.flash>0)){
       damage(a,6,Math.sign(a.x-p.x));g.pulse=.23;
@@ -321,6 +365,7 @@ function tick(dt){
   g.shots=g.shots.filter(b=>advanceShot(b,dt));
   g.enemies=g.enemies.filter(a=>a.hp>0);
   for(const a of g.enemies){enemy(a,dt);if(mode!=='play')return}
+  for(let i=g.enemies.length-1;i>=0;i--)if(g.enemies[i].hp<=0)g.enemies.splice(i,1);
   stepDebris(dt);
   g.shake=Math.max(0,g.shake-dt);
 }
@@ -329,8 +374,9 @@ function view(dt,alpha=1){
   const g=run,p=g.p;
   if(g.pendingSave){g.pendingSave=false;persist()}
   if(g.refreshHUD){g.refreshHUD=false;hud()}
-  animate(p,dt,alpha);
+  if(g.falling)renderPoint(p,1);else animate(p,dt,alpha);
   for(const e of g.enemies){
+    if(e.hp<=0)continue;
     const visible=Math.abs(e.x-p.x)<camera.aspect*7+5&&Math.abs(e.y-p.y)<12;
     e.figure.root.visible=visible;
     if(visible)animate(e,dt,alpha);
@@ -354,6 +400,12 @@ function view(dt,alpha=1){
     camera.position.lerp(new T.Vector3(p.rx,p.ry-1.8,distance*.65),zoom);
     focus.lerp(g.shield.position,zoom);
   }
+  if(g.bellView!=null){
+    const [x,y]=g.stage.BellSpawner[0];
+    const t=clamp(Math.min(g.bellView,2-g.bellView)*2,0,1),f=t*t*(3-2*t);
+    camera.position.lerp(new T.Vector3(x,y,10),f);
+    focus.lerp(new T.Vector3(x,y,0),f);
+  }
   drawEffects(dt);
   camera.lookAt(focus);
   renderer.render(scene,camera);
@@ -364,9 +416,10 @@ function beginDeath(){
   const g=run,p=g.p;
   clearInput();mode='dying';g.death=0;
   g.deathCamera=camera.position.clone();
+  if(g.falling){p.x=g.cx;p.y=g.cy-1}
   g.deathTarget=new T.Vector3(p.x,p.y+1,0);
   p.attack=p.spin=0;g.shake=0;
-  scatter(p);
+  if(!g.falling)scatter(p);
   p.figure.root.visible=false;
   if(p.figure.ribbon)p.figure.ribbon.visible=false;
   if(g.shield)g.shield.visible=false;
@@ -375,7 +428,8 @@ function beginDeath(){
 }
 function deathView(real){
   const g=run,p=g.p;
-  const slow=Math.min(real,Math.max(0,2-g.death));
+  const end=g.falling?1:2.8;
+  const slow=g.falling?0:Math.min(real,Math.max(0,2-g.death));
   const dt=real-.9*slow;
   g.death+=real;g.time+=dt;
   stepDebris(dt);moveStage(dt);
@@ -388,14 +442,14 @@ function deathView(real){
   for(const item of g.items)floatItem(item);
   for(const shot of g.shots)shot.age+=dt;
   g.shots=g.shots.filter(b=>b.age<b.duration+b.delay);
-  const t=Math.min(1,g.death/.28),f=t*(2-t);
+  const t=g.falling?0:Math.min(1,g.death/.28),f=t*(2-t);
   camera.position.copy(g.deathCamera);
   camera.position.x+=(p.x-camera.position.x)*f;
   camera.position.y+=(p.y+1.25-camera.position.y)*f;
   camera.position.z+=(7-camera.position.z)*f;
-  if(g.death>=2.8&&mode==='dying')finish();
-  if(g.death>=2.8){
-    const u=1-Math.exp(-(g.death-2.8)*13);
+  if(g.death>=end&&mode==='dying')finish();
+  if(g.death>=end){
+    const u=1-Math.exp(-(g.death-end)*13);
     const [x,y]=g.stage.PlayerRespawn[0];
     camera.position.lerp(new T.Vector3(x,y,25),u);
     camera.lookAt(p.x+(x-p.x)*u,p.y+1+(y-p.y-1)*u,0);
@@ -408,13 +462,15 @@ function frame(now){
   const dt=Math.min(.1,elapsed);
   if(mode==='gallery'&&!document.hidden)galleryView(dt);
   if(mode==='intro'&&!document.hidden){introView(Math.min(.5,elapsed));acc=0}
-  if(!document.hidden&&(mode==='dying'||(mode==='results'&&run?.death&&run.death<3.65)))deathView(dt);
+  if(!document.hidden&&(mode==='dying'||(mode==='results'&&run?.death&&run.death<(run.falling?1.85:3.65))))deathView(dt);
   if(mode==='play'&&!document.hidden){
+    if(run.bellView!=null){bellCamera(dt);acc=0;requestAnimationFrame(frame);return}
     if(run.time>1&&!save.lowResolution)adaptResolution(elapsed);
     const step=run.special>0&&run.p.spin>0?dt*.2:dt;
     acc+=step;
-    while(acc>=1/60&&mode==='play'){tick(1/60);acc-=1/60}
-    if(mode==='play')view(step,acc*60);
+    while(acc>=1/60&&mode==='play'&&run.bellView==null){tick(1/60);acc-=1/60}
+    if(run.bellView!=null){acc=0;bellCamera(0)}
+    else if(mode==='play')view(step,acc*60);
     else if(mode==='dying')deathView(0);
   }else acc=0;
   requestAnimationFrame(frame);

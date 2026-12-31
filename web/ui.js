@@ -10,37 +10,50 @@ function choose(){
   let stage=actors.levels[selected],open=unlocked(selected),m=medal(selected);
   const target=stage.targets[Math.min(m,2)],points=progress().points;
   const cmd=open?'play':'locked',symbol=open?'playIcon':'lockedIcon';
+  const border=['TL','TC','TL','ML','','ML','BL','BC','BL'].map((part,i)=>
+    part?imageTag('levelBox_'+part,i%3===2?'flip':''):'<i></i>').join('');
   ui.innerHTML='<main id="menu">'+
     '<div class="corner row">'+icon('help','How to play','helpIcon')+'</div>'+
     '<div class="corner other row">'+button('clips','Animations','replayIcon')+'</div>'+
     '<div id="select"><button class="nav" data-action="prev" aria-label="Previous stage">'+imageTag('arrowIcon','flip')+'</button>'+
-    '<button id="card" class="'+(open?'':'lock')+'" data-action="'+cmd+'"><h2>'+stage.name+'</h2>'+
-    imageTag('level'+(selected+1),'thumbnail')+'<div class="row score">'+imageTag(m===3?'goldMedal':'enemiesDefeatedIcon')+
-    save.kills[selected]+' / '+target+'</div><div class="launch">'+imageTag(symbol)+'</div></button>'+
+    '<button id="card" class="'+(open?'':'lock')+'" aria-label="'+stage.name+'" data-action="'+cmd+'">'+
+    imageTag('level'+(selected+1),'thumbnail')+'<div class="levelFrame">'+border+'</div>'+
+    '<h2>'+imageTag('result'+(7+selected))+'</h2>'+
+    (open?'<div class="row score">'+imageTag('enemiesDefeatedIcon')+digits(save.kills[selected],'count')+
+      imageTag('forwardSlash')+digits(target,'goal')+'</div>':'')+
+    (m?imageTag(['','bronzeIcon','silverIcon','goldMedal'][m],'stageMedal'):'')+
+    '<div class="launch">'+imageTag(symbol)+'</div></button>'+
     '<button class="nav" data-action="next" aria-label="Next stage">'+imageTag('arrowIcon')+'</button></div>'+
     '<div class="dots">'+actors.levels.map((_,i)=>'<i class="'+(i===selected?'on':'')+'"></i>').join('')+'</div>'+
-    '<div class="introRail row">'+icon('stats','Stats','statisticsIcon')+icon('options','Options','optionsIcon')+
+    '<div class="resultRail row stageRail">'+icon('stats','Stats','statisticsIcon')+icon('options','Options','optionsIcon')+
     icon('upgrade','Upgrades','upgradeCharacterIcon')+(points?'<b class="pending">'+points+'</b>':'')+'</div></main>';
   if(bgm)music('Theme_02');
 }
 function dialog(title,html,actions){
   document.querySelector('.overlay')?.remove();
+  if(title!=='Paused')sfx('message_popup');
   ui.insertAdjacentHTML('beforeend','<section class="overlay"><div class="panel"><h1>'+title+'</h1>'+html+'<div class="row">'+actions+'</div></div></section>');
+}
+function trim(side){
+  return '<div class="trim '+side+'">'+['Corner','Middle','Middle','Corner'].map((part,i)=>
+    imageTag(side+part+'_Upgrade',i>=2?'flip':'')).join('')+'</div>';
 }
 function upgrades(changed=-1){
   const spare=progress().points;
   const rows=[0,2,1].map(i=>{
     const label=['Damage','Lives','Speed'][i],rank=save.stats[i],can=rank<3&&spare>0;
-    const symbols=Array.from({length:3},(_,j)=>imageTag(['blueDamage','blueLife','blueSpeed'][i],j<rank?'':'dim')).join('');
+    const symbols=Array.from({length:3},(_,j)=>imageTag(['blueDamage','blueLife','blueSpeed'][i],(j<rank?'':'dim ')+(i===1?'life':'skill'))).join('');
     const grade=Array.from({length:5},(_,j)=>'<b class="'+(j<save.grades[i]?'on':'')+'"></b>').join('');
     return '<div class="row stat" data-stat="'+i+'"><span>'+imageTag(label==='Lives'?'lifeIconMain':label.toLowerCase()+'IconMain')+symbols+
       '</span><span class="grades">'+(rank<3?grade:'MAX')+'</span>'+
-      '<button aria-label="Upgrade '+label+'" data-action="buy'+i+'" '+(can?'':'disabled')+'>+</button></div>';
+      '<button aria-label="Upgrade '+label+'" data-action="buy'+i+'" '+(can?'':'disabled')+'></button></div>';
   }).join('');
-  ui.innerHTML='<main id="menu" class="upgradeScreen"><div class="greenBoard">'+
-    '<h2>'+imageTag('upgradeCharacterIcon')+'</h2><div class="cast">'+imageTag('senseiWuStand')+
-    '<div>'+imageTag('characterUpgradeNinjas')+'<p>Points to spend <strong>'+spare+'</strong></p></div></div>'+rows+
-    '</div><div class="introRail">'+icon('back','Back','backIcon')+'</div></main>';
+  const cards=['GreenLloyd','Jay','Kai','Cole','Zane'].map((name,i)=>
+    '<div>'+imageTag((i?name.toLowerCase():'lloyd')+'Title')+imageTag('profileCard'+name)+'</div>').join('');
+  ui.innerHTML='<main id="menu" class="upgradeScreen"><div class="scoreboard">'+trim('top')+trim('bottom')+
+    '<h2>'+imageTag('upgradeCharacterIcon')+'</h2>'+imageTag('senseiWuStand','mentor')+
+    '<div class="cast">'+cards+'</div><div class="points">'+imageTag('pointsToSpend')+digits(spare,'spare')+'</div>'+
+    '<div class="ranks">'+rows+'</div></div><div class="resultRail row">'+icon('back','Back','backIcon')+'</div></main>';
   if(changed>=0){
     const row=ui.querySelector('[data-stat="'+changed+'"] .grades');
     if(!save.grades[changed])sheetFX(row,'fullUpgradeBar');
@@ -57,11 +70,17 @@ function help(){
 function options(){
   dialog('Options','<div class="row">'+button('music','Music '+(save.music?'on':'off'),'musicIcon')+button('sounds','Sound '+(save.sounds?'on':'off'),'soundIcon')+'</div>'+
     button('resolution','3D resolution · '+(save.lowResolution?'Low':'Auto')),button('back','Back','backIcon'));
+  const panel=ui.querySelector('.panel');panel.classList.add('settings');
+  for(const top of [true,false]){
+    const side=top?'TopCorner':'BottomCorner',mid=top?'TopMiddle':'MiddleBottom';
+    panel.insertAdjacentHTML('beforeend','<div class="edges '+(top?'top':'bottom')+'">'+
+      [side,mid,mid,side].map((key,i)=>imageTag('optionBox'+key,i>1?'flip':'')).join('')+'</div>');
+  }
 }
 function titleScreen(){
   mode='title';
   ui.innerHTML='<main id="intro">'+imageTag('ninjagoTitle')+
-    '<div class="introRail"><button data-action="menu" aria-label="Start">'+imageTag('playIcon')+'</button></div></main>';
+    '<div class="resultRail row"><button class="icon" data-action="menu" aria-label="Start">'+imageTag('playIcon')+'</button></div></main>';
 }
 function showHUD(){
   const c=key=>'<button data-key="'+key+'" aria-label="'+key+'">'+imageTag(key)+'</button>';
@@ -91,21 +110,28 @@ function hud(){
     imageTag(sensei?'scrollOn':'scrollOff','scroll')+
     elements.map(k=>imageTag(k.toLowerCase()+(run.got.has(k)?'_active':'_inactive'),k)).join('');
   document.getElementById('hud').classList.toggle('hasBell',run.bell);
+  const age=run.time-run.pulseAt;
+  if(age<.5){
+    const all=!!run.bellDue;
+    (all?elements:[run.pulseKind]).forEach((kind,i)=>{
+      const el=document.querySelector('#powers .'+kind);
+      el.animate([{transform:'scale('+(all?4:2)+')',zIndex:2},{transform:'scale(1)',zIndex:2}],
+        {duration:350,delay:50*i-age*1000,easing:'ease-out'});
+    });
+  }
   if(sensei||run.scroll>=8)sheetFX(document.getElementById('powers'),'sparklesAtlas',true);
 }
 function pause(){
   if(!run)return;
-  mode='pause';clearInput();persist();pauseMusic();
+  mode='pause';shieldAudio(false);clearInput();persist();pauseMusic();
   dialog('Paused','<p>'+actors.levels[selected].name+' &nbsp; • &nbsp; '+run.kills+' defeated</p><div class="row">'+icon('help','Help','helpIcon')+icon('options','Options','optionsIcon')+'</div>',
     button('end','End run')+button('resume','Resume','playIcon','btn green'));
 }
 function finish(){
-  mode='results';clearInput();persist();if(bgm?.paused)music('Battle_01');
+  mode='results';shieldAudio(false);clearInput();persist();if(bgm?.paused)music('Battle_01');
   const m=medal(selected),level=progress(),earned=m>run.firstMedal;
   const next=m>0&&!run.firstMedal&&selected<5;
   const label=i=>imageTag('result'+i);
-  const trim=side=>'<div class="trim '+side+'">'+['Corner','Middle','Middle','Corner'].map((part,i)=>
-    imageTag(side+part+'_Upgrade',i>=2?'flip':'')).join('')+'</div>';
   const result=(i,value)=>'<div class="statline">'+label(i)+digits(value,'value')+'</div>';
   const action=next?'advance':'spend';
   const cta=next||level.points?'<div class="notice">'+(next?'':digits(level.points,'spare'))+label(next?3:4)+'</div>'+
@@ -195,7 +221,7 @@ function action(cmd){
     case 'spend':clearRun();mode='menu';music('Theme_02');upgrades();break;
     case 'locked':dialog('Stage locked','<p>Earn bronze in '+actors.levels[selected-1].name+' to unlock this stage.</p><p>'+save.kills[selected-1]+' / '+actors.levels[selected-1].targets[0]+' enemies defeated</p>',button('back','Back','backIcon'));break;
     case 'pause':pause();break;
-    case 'resume':mode='play';document.querySelector('.overlay')?.remove();music('Battle_01');break;
+    case 'resume':mode='play';shieldAudio(run.p.kind==='SENSEI');document.querySelector('.overlay')?.remove();music('Battle_01');break;
     case 'end':finish();break;
     case 'menu':choose();break;
     case 'back':if(mode==='pause')pause();else choose();break;
@@ -241,9 +267,28 @@ document.addEventListener('visibilitychange',()=>{
     persist();
   }else{
     audioCtx?.resume().catch(()=>{});
-    if(bgm&&mode!=='pause'&&(mode!=='intro'||run.musicStarted))music(bgm.track);
+    if(bgm&&mode!=='title'&&mode!=='pause'&&(mode!=='intro'||run.musicStarted))music(bgm.track);
   }
 });
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode==='play')pause()});
-titleScreen();
+function startup(){
+  titleScreen();
+  primeEffects();music('Battle_LoadingLoop');
+  const boot=document.createElement('div');
+  boot.id='boot';boot.innerHTML=imageTag('ninjagoTitleLogo')+'<div>'+imageTag('loaderBar_fill')+'</div>';
+  ui.append(boot);
+  const bar=boot.querySelector('div img');
+  const files=['level1','playIcon','arrowIcon','optionsIcon','statisticsIcon','ninjagoTitle','lvlSelectBackdrop'];
+  let loaded=0;
+  const ready=Promise.all(files.map(name=>{
+    const img=new Image();img.src=name+'.png';
+    return img.decode().catch(()=>{}).then(()=>{bar.style.width=(++loaded*100/files.length)+'%'});
+  }));
+  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  Promise.race([Promise.all([ready,delay(800)]),delay(2200)]).then(()=>{
+    if(bgm?.track==='Battle_LoadingLoop'){pauseMusic();bgm=null}
+    boot.remove();
+  });
+}
+startup();
 addEventListener('resize',()=>{if(mode==='play'&&innerHeight>innerWidth)pause()});

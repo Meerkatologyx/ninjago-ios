@@ -31,6 +31,14 @@ __attribute__((objc_root_class))
 + (NSBundle *)mainBundle;
 - (NSURL *)resourceURL;
 @end
+@class NSError;
+extern NSString *const AVAudioSessionCategoryPlayback;
+enum { AVAudioSessionCategoryOptionMixWithOthers = 1 };
+@interface AVAudioSession : NSObject
++ (instancetype)sharedInstance;
+- (BOOL)setCategory:(NSString *)category withOptions:(unsigned long)options error:(NSError **)error;
+- (BOOL)setActive:(BOOL)active error:(NSError **)error;
+@end
 @interface WKWebViewConfiguration : NSObject
 @property BOOL allowsInlineMediaPlayback;
 @property unsigned long mediaTypesRequiringUserActionForPlayback;
