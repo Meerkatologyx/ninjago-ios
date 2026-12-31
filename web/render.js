@@ -11,18 +11,22 @@ scene.add(sunlight,new T.HemisphereLight(0xfffaff,0xb7a8cd,2.15));
 // Keep the HUD at device resolution. Limit the 3D backing store separately.
 let renderScale=1,frameCost=0,observed=0,settled=0;
 function adaptResolution(dt){
-  if(dt<=0||dt>.11)return;
-  frameCost+=dt;observed++;
-  if(observed<55)return;
+  if(dt<=0||dt>.25)return;
+  frameCost+=Math.min(.07,dt);observed++;
+  // React within a burst of combat. Wait for sustained headroom before
+  // growing the backing buffer again, since resizing itself costs a frame.
+  if(observed<22)return;
   const avg=frameCost/observed;
   frameCost=observed=0;
   const old=renderScale;
-  if(avg>.023){renderScale=Math.max(.7,renderScale-.15);settled=0}
-  else if(avg<.0179&&++settled>=6){renderScale=Math.min(1,renderScale+.15);settled=0}
+  if(avg>.0205){renderScale=avg>.032?.7:Math.max(.7,renderScale-.15);settled=0}
+  else if(avg<.0176){
+    if(++settled>=18){renderScale=Math.min(1,renderScale+.15);settled=0}
+  }else settled=0;
   if(old!==renderScale)resize();
 }
 function resize(){
-  renderer.setPixelRatio(Math.min(1.6,devicePixelRatio,1180/innerWidth,Math.sqrt(660000/(innerWidth*innerHeight)))*renderScale);
+  renderer.setPixelRatio(Math.min(1.6,devicePixelRatio,1180/innerWidth,Math.sqrt(570000/(innerWidth*innerHeight)))*renderScale);
   renderer.setSize(innerWidth,innerHeight,false);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
@@ -51,6 +55,9 @@ function texture(id,uv=[1,1,0,0],light=false,instance=0){
 let environment;
 function stageView(j){
   if(environment){
+    clearDebris(true);
+    for(const pool of enemyPool.values())for(const fig of pool)fig.dispose();
+    enemyPool.clear();
     environment.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
     world.remove(environment);
     for(const t of textureCache.values())t.dispose();
@@ -78,7 +85,9 @@ function stageView(j){
     if(b.lm){
       m.lightMap=texture(b.lm,undefined,true);
       m.lightMap.channel=1;
-      m.lightMapIntensity=6.4;
+      // Account for the original gamma-space lighting in the two bright
+      // outdoor arenas. Leave the sky and non-lightmapped objects unchanged.
+      m.lightMapIntensity=j===0?3.7:j===4?4.4:6.4;
     }
     if(/shaft|flame|cloud|water|transparent|acid|Overcast|skyplane|BGMountains|BG_Monastery/i.test(b.name)){
       if(/skyplane/i.test(b.name))m.fog=false;
@@ -166,8 +175,22 @@ function skinBatches(kind,nodes){
   }
   palettes.set(kind,batches);return batches;
 }
+const enemyPool=new Map();
 class Figure{
   constructor(kind){
+    if(kind.startsWith('ENEMY')||kind.startsWith('BOSS')){
+      if(!enemyPool.has(kind))enemyPool.set(kind,[]);
+      this.pool=enemyPool.get(kind);
+      const recycled=this.pool.pop();
+      if(recycled){
+        recycled.pooled=false;
+        recycled.root.visible=true;
+        world.add(recycled.root);
+        if(recycled.ribbon)world.add(recycled.ribbon);
+        recycled.play('idle');recycled.mixer.update(0);
+        return recycled;
+      }
+    }
     const joints={},skins=[];
     const build=(n,base=false)=>{
       const obj=new T.Bone();
@@ -211,6 +234,19 @@ class Figure{
     this.action=this.mixer.clipAction(motions[k]).reset().fadeIn(.068).play();
   }
   remove(){
+    if(this.pooled)return;
+    if(!this.pool||this.pool.length>=6){this.dispose();return}
+    this.mixer.stopAllAction();
+    this.motion=null;this.action=null;
+    world.remove(this.root);
+    if(this.lit)this.root.traverse(part=>{if(part.basePaint)part.material=part.basePaint});
+    this.lit=false;
+    if(this.ribbon){
+      this.ribbon.visible=false;this.samples.length=0;world.remove(this.ribbon);
+    }
+    this.pooled=true;this.pool.push(this);
+  }
+  dispose(){
     this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);
     this.skeletons.forEach(s=>s.dispose());
     if(this.ribbon){

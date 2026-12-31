@@ -20,8 +20,18 @@ function introView(dt){
   const g=run;
   // Wait for the local textures before starting either the camera or its cue.
   if(!g.started){
+    if(!environment.ready){prepareCombat();return}
     if(performance.now()-g.loadAt<690)return;
     if(![...textureCache.values()].every(t=>t.image?.width)&&performance.now()-g.loadAt<3500)return;
+    // Initialize only the combat textures missing from the camera fly-in.
+    // Upload at most one per frame while the loading panel is still visible.
+    if(!g.warmTextures)g.warmTextures=[orbMap,trailMap,fx.material.uniforms.atlas.value,
+      ...new Set(Object.values(paintCache).map(m=>m.map))];
+    if(g.warmTextures.length){
+      const map=g.warmTextures.pop();
+      if(map?.image?.width)renderer.initTexture(map);
+      return;
+    }
     document.querySelector('#loading')?.remove();
     g.started=true;sfx(g.stage.intro.sound);dt=0;
   }
@@ -278,12 +288,56 @@ function setShield(a){
 // Share each rigid fragment across defeats. Never read back skinned vertices
 // or allocate and upload new vertex buffers during a hit.
 const fragments=new Map(),mirrorZ=new T.Matrix4().makeScale(1,1,-1);
+// Instances share one centered mesh for each matching part and material.
+// Reuse these buffers across fights and replays in the same arena.
+const debris=new Map();
+function pieceBatch(geo,mat){
+  const key=geo.id+':'+mat.id;
+  if(!debris.has(key)){
+    const batch=new T.InstancedMesh(geo,mat,32);
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    batch.count=0;batch.frustumCulled=false;batch.visible=false;
+    world.add(batch);debris.set(key,batch);
+  }
+  return debris.get(key);
+}
+function clearDebris(dispose=false){
+  for(const batch of debris.values()){
+    batch.visible=false;batch.count=0;
+    if(dispose){world.remove(batch);batch.dispose()}
+  }
+  if(dispose)debris.clear();
+}
+function displayDebris(){
+  clearDebris();
+  for(const e of run.effects){
+    const b=e.batch;
+    if(b.count>=b.instanceMatrix.count)continue;
+    e.obj.updateMatrix();b.setMatrixAt(b.count++,e.obj.matrix);
+  }
+  for(const b of debris.values())if(b.count){
+    b.instanceMatrix.needsUpdate=true;b.visible=true;
+  }
+}
+function stepDebris(dt){
+  let n=0;
+  for(const e of run.effects){
+    e.ttl-=dt;if(e.ttl<=0)continue;
+    const p=e.obj.position;
+    p.x+=e.dx*dt;p.y+=e.dy*dt;p.z+=e.dz*dt;
+    e.dy-=21*dt;e.obj.rotation.x+=dt*e.rx;e.obj.rotation.z+=dt*e.rz;
+    e.obj.scale.copy(e.size).multiplyScalar(Math.min(1,e.ttl/e.life*3));
+    run.effects[n++]=e;
+  }
+  run.effects.length=n;
+}
 function scatter(a){
+  const player=a===run.p;
   const root=a.figure.root;
   root.position.set(a.x,a.y,.12);
   root.updateWorldMatrix(true,true);
   function eject(source,material,transform){
-    if(run.effects.length>=125)return;
+    if(!player&&run.effects.length>=125)return;
     if(!fragments.has(source)){
       const geo=source.clone();
       geo.computeBoundingBox();
@@ -291,21 +345,21 @@ function scatter(a){
       geo.center();fragments.set(source,{geo,pivot});
     }
     const {geo,pivot}=fragments.get(source);
-    const obj=new T.Mesh(geo,material);
+    const obj=new T.Object3D(),batch=pieceBatch(geo,material);
     obj.matrix.multiplyMatrices(mirrorZ,transform);
     obj.matrix.decompose(obj.position,obj.quaternion,obj.scale);
     obj.position.copy(pivot).applyMatrix4(obj.matrix);
-    world.add(obj);
-    const life=.7+Math.random()*.45;
-    run.effects.push({obj,life,ttl:life,part:true,size:obj.scale.clone(),dx:a.vx*.48+(Math.random()-.5)*10,
-      dy:3+Math.random()*7,dz:Math.random()*4-2});
+    const life=player?1.75:.7+Math.random()*.45;
+    run.effects.push({obj,batch,life,ttl:life,part:true,size:obj.scale.clone(),
+      dx:a.vx*.48+(Math.random()-.5)*(player?4:10),dy:player?1+Math.random()*3:3+Math.random()*7,
+      dz:Math.random()*4-2,rx:player?Math.random()*5:9,rz:player?Math.random()*8-4:6});
   }
   const matrix=new T.Matrix4();
   root.traverse(part=>{
     if(!part.isMesh)return;
-    if(!part.pieces)return eject(part.geometry,part.material,part.matrixWorld);
+    if(!part.pieces)return eject(part.geometry,part.basePaint||part.material,part.matrixWorld);
     const sk=part.skeleton;
     for(const {joint,geo} of part.pieces)
-      eject(geo,part.material,matrix.multiplyMatrices(sk.bones[joint].matrixWorld,sk.boneInverses[joint]));
+      eject(geo,part.basePaint||part.material,matrix.multiplyMatrices(sk.bones[joint].matrixWorld,sk.boneInverses[joint]));
   });
 }

@@ -127,7 +127,7 @@ for i in [33,44,61]:
 atlas=read(S,54).image
 chars={chr(int(c.get('id'))):c for c in ET.fromstring(texts['bebasNeue_distance']).find('chars')}
 def hud_label(label,colour,filename):
-    alpha=Image.new('L',(960,155))
+    alpha=Image.new('L',(max(960,len(label)*145),155))
     pen=24
     for glyph in label:
         c=chars[glyph]
@@ -145,6 +145,11 @@ for digit in '0123456789':
 for tag,display_name in dict(GRASS='LLOYD',FIRE='KAI',EARTH='COLE',LIGHTNING='JAY',ICE='ZANE',SENSEI='SENSEI WU',GOLD='GOLDEN LLOYD').items():
     tint=dict(GRASS="#b9ef61",ICE="#c2faff",LIGHTNING="#5bcdfb",FIRE="#ff7959",EARTH="#f2da4e")
     hud_label(display_name,tint.get(tag,"#f6d485"),"name"+tag)
+# Original packed font, including the end-of-run screen labels.
+for i,result_text in enumerate(['ENEMIES DEFEATED','ELEMENTS COLLECTED','UPGRADE POINTS EARNED',
+                          'NEW STAGE UNLOCKED!','UPGRADE POINTS TO SPEND','PLAY NOW!','SPEND NOW!',
+                          *[level['name'].upper() for level in levels]]):
+    hud_label(result_text,'white' if i in (5,6) else '#ffdb65','result'+str(i))
 print('Rigs',list(rigs),'Clips',list(clips))
 bell=node(read(S,2735))
 write('actors',dict(bell=bell,rigs=rigs,meshes=meshes,clips=clips,levels=levels))
@@ -286,6 +291,14 @@ for j in range(6):
             stage[n].append(m[:2,3].round(3).tolist())
         comp=components(t)
         box=comp.get('BoxCollider')
+        # Preserve both faces of solid stage colliders for reflected shots.
+        if box and box.m_Enabled and not box.m_IsTrigger and g.m_Layer==8:
+            center=m@[*vec(box.m_Center),1]
+            dx,dy,dz=(m[:3,:3]@np.diag(vec(box.m_Size))).T/2
+            if abs(center[2])<abs(dz[2])+.15:
+                w,h=np.linalg.norm(dx[:2]),np.linalg.norm(dy[:2])
+                if min(w,h)>.001:
+                    stage['solids'].append(np.r_[center[:2],w,h,dx[:2]/w].round(5).tolist())
         if box and box.m_Enabled and n in ['L','R','LB','RB','C','Ground']:
             center=m@[*vec(box.m_Center),1]
             dx,dy,dz=(m[:3,:3]@np.diag(vec(box.m_Size))).T/2

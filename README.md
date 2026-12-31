@@ -21,6 +21,18 @@ Cumulative defeats earn medals. Bronze unlocks the next arena. Spend level point
 | Tree Tops | 50 | 150 | 250 |
 | Temple of Light | 75 | 200 | 500 |
 
+## Lightning, shockwaves and defeat in 1.0.6
+
+The converter keeps the orientation and thickness of the original solid stage boxes. Jay's lightning uses a 0.2-unit radius, no gravity, no friction and full bounce. A swept collision check covers platform edges, walls, slopes and undersides. The tail follows each turn until the bolt hits an enemy or expires. The reference at 17:01–17:04 shows overlapping paths in Tree Tops.
+
+At 1:29–1:31, Cole's ground wave leaves the center clear. The effect now uses the transparent ring map, with separate dust puffs. The previous floor effect stretched a line gradient across a rectangle.
+
+At 1:51–1:57, the player breaks into pieces and the camera moves closer. The original game sets time to 0.1 speed for two seconds and schedules the results after one second of game time. That yields 2.8 seconds of real time. The camera then pulls out to the respawn point. The board and footer enter over 0.6 seconds and a newly earned medal appears after 1.5 seconds. The screen uses the original packed font, panel trim, XP bar, stat strips, button slices and medal animation. The new version uses approximate fragment velocities and camera easing.
+
+### Package size
+
+The original input occupies 64.1 MB. Seven device-specific launch images account for 14.4 MB compressed, and the original executable and DLLs account for another 11.1 MB. The 45.0 MB ARM64 adaptation uses a small native host and a different representation of meshes, textures and audio. The size difference alone cannot tell which gameplay features are present. The conversion uses the source files locally and excludes old executable code and unused launch resolutions.
+
 ## Combat effects in 1.0.5
 
 The world pickups use the four strips of the original ElementTextures map on spheres. Each sphere drifts, flashes white when it spawns and has a separate particle effect. The HUD keeps its original icons.
@@ -78,4 +90,4 @@ Three.js is distributed under the MIT license. Its license is included with the 
 
 To repeat the offline file-origin check, install Playwright WebKit with the required system libraries and run `python tools/test_offline.py`. This catches restrictions on loading textures from disk that a loopback server can hide. It runs WebKit on the development machine and does not verify device signing or installation.
 
-To compare renderer workloads in local WebKit, run `python tools/benchmark.py path/to/old.ipa build/FinalBattle-arm64.ipa` with locally built versions. Each scene has six enemies and a 48-spark burst. Reported frame times include a synchronous readback on the host. Device performance depends on the GPU, screen size and thermal conditions.
+To compare renderer workloads in local WebKit, run `python tools/benchmark.py path/to/old.ipa build/FinalBattle-arm64.ipa` with locally built versions. Each scene has six enemies and a 48-spark burst. A second test spawns repeated six-enemy waves in the Monastery and reports the median, 95th percentile and peak draw calls across 95 frames. This tests the cost of spawning enemies and rendering fragments. Reported frame times include a synchronous readback on the host. Device performance depends on the GPU, screen size and thermal conditions.

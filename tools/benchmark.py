@@ -31,6 +31,35 @@ measure = """()=>{
   return {width:canvas.width,height:canvas.height,calls:renderer.info.render.calls,
           median_ms:Math.round((times[4]+times[5])*5)/10};
 }"""
+# Stress the same six-enemy waves across builds. Hold render scale fixed to
+# isolate workload changes and include spawn, impact and fragment cleanup.
+combat = """()=>{
+  const gl=renderer.getContext(),pixel=new Uint8Array(4),times=[];
+  let seed=22,peakCalls=0,peakPieces=0;
+  Math.random=()=>((seed=seed*16807%2147483647)/2147483647);
+  start(false);mode='still';
+  run.time=5;run.p.y=6;run.p.x=run.cx=-2.95;run.cy=7;run.next=500;
+  run.items.forEach(i=>i.x=35);run.p.inv=100;
+  for(let i=-6;i<95;i++){
+    mode='play';
+    const startTime=performance.now();
+    if(i>=0&&i%30===0){
+      for(let j=0;j<6;j++){
+        spawnEnemy();const a=run.enemies[run.enemies.length-1];a.x=run.p.x+.5+j*.32;a.y=6.1;
+      }
+    }
+    if(i>=0&&i%30===3)strike(run.p);
+    if(i>=0)tick(1/60);
+    view(1/60);mode='still';
+    gl.readPixels(1,1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    if(i<0)continue;
+    times.push(performance.now()-startTime);
+    peakCalls=Math.max(peakCalls,renderer.info.render.calls);
+    peakPieces=Math.max(peakPieces,run.effects.length);
+  }
+  times.sort((a,b)=>a-b);
+  return {median_ms:times[47],p95_ms:times[90],peakCalls,peakPieces};
+}"""
 with sync_playwright() as playwright:
     browser=playwright.webkit.launch(executable_path=playwright.webkit.executable_path)
     for path in sys.argv[1:] or ['build/FinalBattle-arm64.ipa']:
@@ -49,5 +78,7 @@ with sync_playwright() as playwright:
                 else:
                     raise RuntimeError('Scene textures failed to load')
                 print(arena+1,page.evaluate(measure),flush=True)
+                if arena==0:
+                    print('Combat',page.evaluate(combat),flush=True)
             page.close()
     browser.close()

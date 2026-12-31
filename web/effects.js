@@ -3,7 +3,7 @@
 // Atlas order matches the Unity texture IDs in extract.py. All additive
 // particles, including the horizontal ground planes, share one draw call.
 const SWIRL=0,FLAME=1,SNOW=2,ARC=3,STAR=4,SPOT=5,EMBER=6,HALO=7,
-      RING=8,DUST=9,BOLT=10,FORK=11,CORE=12,WAVE=13,GLOW=15;
+      RING=8,DUST=9,BOLT=10,FORK=11,CORE=12,GLOW=15;
 const white=0xffffff,capacity=512;
 const fxGeo=new T.BufferGeometry(),fxIndices=[];
 for(let i=0;i<capacity*4;i+=4)fxIndices.push(i,i+1,i+2,i,i+2,i+3);
@@ -120,7 +120,7 @@ function launch(p,power,victims){
   function add(duration,speed=0,angle=0,row=0,radius=0){
     const x=p.x+(speed?dir*(.85-.83*Math.abs(row)):0),y=p.y+(k==='EARTH'?.08:1)+row*.5;
     run.shots.push({kind:k,x,y,ox:x,oy:y,dir,power,victims,age:0,duration,radius,
-      vx:dir*speed*Math.cos(angle),vy:speed*Math.sin(angle),angle:dir*angle,delay:speed?.065:0});
+      turns:k==='LIGHTNING'?[{x,y,t:0}]:null,vx:dir*speed*Math.cos(angle),vy:speed*Math.sin(angle),delay:speed?.065:0});
   }
   if(k==='GRASS')add(.43);
   if(k==='FIRE')add([.15,.2,.25,.3][rank],18);
@@ -129,10 +129,88 @@ function launch(p,power,victims){
   if(k==='EARTH')add(.51,0,0,0,[4,5.4,6.75,8.37][rank]);
   if(k==='GOLD')add(.30,0,0,0,3.17);
 }
+// The original lightning body is a radius .2 sphere with restitution 1,
+// no gravity and no friction. Sweep in each collider's local XY frame.
+// Check rounded corners separately so grazing hits don't reverse abruptly.
+function boltContact(b,seconds){
+  let first=seconds,nx=0,ny=0,target=null;
+  function box(cx,cy,w,h,c,s,r,enemy){
+    const dx=b.x-cx,dy=b.y-cy,x=dx*c+dy*s,y=dy*c-dx*s;
+    const vx=b.vx*c+b.vy*s,vy=b.vy*c-b.vx*s;
+    if(Math.abs(x)>w+r+Math.abs(vx)*first||Math.abs(y)>h+r+Math.abs(vy)*first)return;
+    function accept(t,a,d){
+      first=t;nx=a*c-d*s;ny=a*s+d*c;target=enemy;
+    }
+    const ax=x-clamp(x,-w,w),ay=y-clamp(y,-h,h);
+    if(ax*ax+ay*ay<r*r){
+      if(enemy)accept(0,0,0);
+      else if(ax*vx+ay*vy<0){
+        const len=Math.hypot(ax,ay);accept(0,ax/len,ay/len);
+      }
+      return;
+    }
+    const sx=vx>0?-1:1,sy=vy>0?-1:1;
+    const tx=(sx*(w+r)-x)/vx,ty=(sy*(h+r)-y)/vy;
+    if(tx>=0&&tx<=first&&Math.abs(y+vy*tx)<=h)accept(tx,sx,0);
+    if(ty>=0&&ty<=first&&Math.abs(x+vx*ty)<=w)accept(ty,0,sy);
+    const v2=vx*vx+vy*vy;
+    for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2){
+      const u=x-i*w,v=y-j*h,p=u*vx+v*vy,disc=p*p-v2*(u*u+v*v-r*r);
+      if(p>=0||disc<=0)continue;
+      const t=(-p-Math.sqrt(disc))/v2;
+      if(t>=0&&t<=first&&(u+vx*t)*i>=0&&(v+vy*t)*j>=0)
+        accept(t,(u+vx*t)/r,(v+vy*t)/r);
+    }
+  }
+  for(const solid of run.stage.solids)box(...solid,.2,null);
+  for(const a of run.enemies){
+    if(a.hp>0&&!b.victims.has(a))box(a.x,a.y+.92,.37,.73,1,0,.2,a);
+  }
+  return {first,nx,ny,target};
+}
+function stepBolt(b,dt,t){
+  if(b.ended)return t-b.ended<.25;
+  let left=Math.min(t,b.duration)-Math.max(0,t-dt);
+  for(let i=0;i<5&&left>0;i++){
+    const hit=boltContact(b,left);
+    b.x+=b.vx*hit.first;b.y+=b.vy*hit.first;left-=hit.first;
+    if(hit.target){
+      damage(hit.target,b.power,Math.sign(b.vx));b.victims.add(hit.target);
+      b.ended=t;break;
+    }
+    if(!hit.nx&&!hit.ny)break;
+    const dot=2*(hit.nx*b.vx+hit.ny*b.vy);
+    b.vx-=dot*hit.nx;b.vy-=dot*hit.ny;
+    b.turns.push({x:b.x,y:b.y,t:t-left});
+    b.x+=hit.nx*.001;b.y+=hit.ny*.001;
+  }
+  if(t>=b.duration)b.ended=t;
+  if(b.ended)burst(b.x,b.y,0xffd362,8);
+  return true;
+}
+function drawBolt(b,t){
+  // Retain bends as the tail passes a wall. Only the tip vanishes on impact.
+  let x=b.x,y=b.y,remaining=10-Math.max(0,t-(b.ended??t))*40;
+  const angle=Math.atan2(b.vy,b.vx);
+  if(!b.ended)mote(CORE,x,y,.91,.17,white,1,angle);
+  else mote(EMBER,x,y,2.6,2,0xffcd71,1.45-(t-b.ended)*8);
+  for(let i=b.turns.length-1;i>=0&&remaining>0;i--){
+    const p=b.turns[i],dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy);
+    if(d<.001)continue;
+    const len=Math.min(remaining,d),a=Math.atan2(dy,dx);
+    const cx=x-dx*.5*len/d,cy=y-dy*.5*len/d;
+    const fade=Math.min(1,remaining*.24);
+    mote(BOLT,cx,cy,len,.86,0xffc957,.69*fade,a);
+    mote(FORK,cx,cy,len,.76*Math.sin(t*54+i),0xffcb58,.36*fade,a);
+    if(i&&t-p.t<.1)mote(EMBER,p.x,p.y,1.5,1.5,white,.8-(t-p.t)*7);
+    remaining-=len;x=p.x;y=p.y;
+  }
+}
 function advanceShot(b,dt){
   b.age+=dt;
   if(b.age<=b.delay)return true;
   const t=b.age-b.delay;
+  if(b.turns)return stepBolt(b,dt,t);
   if(t>b.duration+(b.vx?.24:0))return false;
   if(b.ended)return t-b.ended<.24;
   if(b.kind==='GRASS')return true;
@@ -156,8 +234,9 @@ function advanceShot(b,dt){
   return true;
 }
 function drawShot(b){
-  const {x,y,dir,kind,angle}=b,t=b.age-b.delay;
+  const {x,y,dir,kind}=b,t=b.age-b.delay;
   if(t<=0)return;
+  if(b.turns){drawBolt(b,t);return}
   const fade=b.ended?1-(t-b.ended)/.24:1;
   if(fade<=0)return;
   if(kind==='GRASS'){
@@ -170,14 +249,16 @@ function drawShot(b){
     }
   }else if(kind==='EARTH'){
     const f=Math.min(1,t/.12),r=b.radius*f;
-    mote(WAVE,x,y,2*r,2*r,0xfff6d7,1.55-t*4,t,0,true);
-    mote(RING,x,y+.06,1.68*r,.155*r,white,1.45-t*4.2,0,-.65);
+    // A ring texture has a transparent center and corners. The gradient
+    // used for a line trail would illuminate the entire rectangular plane.
+    mote(RING,x,y+.015,2*r,2*r,white,1.66-t*5,t,0,true);
+    mote(RING,x,y+.02,1.94*r,1.94*r,0xffefda,.7-t*2,-t,0,true);
     for(let i=0;i<20;i++){
-      const u=i/20,a=t-u*.15;
+      const u=i/20,a=t-u*.125;
       if(a<0)continue;
-      const d=.89+a*4.3;
+      const d=1.23+a*4.6;
       const px=x+(i%2?1:-1)*(u*b.radius+.72*a);
-      mote(DUST,px,y+.26+a*(2.5+Math.sin(i*7)),d,d,0xffdbb5,(.15+.85*u)*(.83-2.3*a),i+a*4,.35);
+      mote(DUST,px,y+.26+a*(2.5+Math.sin(i*7)),d,d,0xffdbb5,(.19+.81*u)*(1.02-2.79*a),i+a*4,.35);
       mote(EMBER,px,y+.14,1.05,1.05,0xffc883,u*(.49-4*a),0,.32);
     }
   }else if(kind==='GOLD'){
@@ -198,21 +279,14 @@ function drawShot(b){
       if(i%3===0)mote(EMBER,px,py,r,r,0xffcd79,.85-age*3);
     }
   }else{
-    const ice=kind==='ICE',length=Math.min(ice?5:11,Math.abs(x-b.ox)/Math.cos(angle));
-    const dx=dir*Math.cos(angle),dy=dir*Math.sin(angle),cx=x-dx*length*.5,cy=y-dy*length*.5;
-    if(ice){
-      mote(CORE,cx,cy,length*1.3,.047,white,.66*fade,angle);
-      mote(SPOT,cx,cy,length*1.6,.22,0xc3faff,.95*fade,angle);
-    }else{
-      mote(BOLT,cx,cy,length,1.1*Math.sign(Math.sin(t*71)),0xffc860,.89*fade,angle);
-      mote(FORK,cx,cy,length,1.35*Math.cos(t*46),0xffda65,.62*fade,angle);
-    }
-    mote(CORE,x,y,ice?1.21:.90,.196,white,fade,angle);
-    mote(SPOT,x,y,1.8,.94,ice?0xd7ffff:0xffce61,.7*fade,angle);
+    const length=Math.min(5,Math.abs(x-b.ox)),cx=x-dir*length*.5;
+    mote(CORE,cx,y,length*1.3,.047,white,.66*fade);
+    mote(SPOT,cx,y,length*1.6,.22,0xc3faff,.95*fade);
+    mote(CORE,x,y,1.21,.196,white,fade);
+    mote(SPOT,x,y,1.8,.94,0xd7ffff,.7*fade);
     for(let i=0;i<10;i++){
       const f=(t*3+i/10)%1,d=.06+.18*(1-f);
-      mote(ice?SNOW:EMBER,x-dx*length*f,y-dy*length*f+.32*Math.sin(i*49+t*5),
-        d,d,white,fade*(1-f),i+t*6);
+      mote(SNOW,x-dir*length*f,y+.32*Math.sin(i*49+t*5),d,d,white,fade*(1-f),i+t*6);
     }
   }
 }

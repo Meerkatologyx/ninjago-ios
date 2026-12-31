@@ -82,8 +82,15 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
     check("""() => {
         start(false);
         for(let i=0;i<60*25 && mode==='play';i++) tick(1/60);
-        return mode==='results'&&run.p.hp===0;
+        if(mode!=='dying'||run.p.hp!==0||run.p.figure.root.visible||!run.effects.length)return false;
+        const clock=run.time;
+        for(let i=0;i<20;i++)deathView(.1);
+        if(mode!=='dying'||Math.abs(run.time-clock-.2)>.001||Math.abs(camera.position.z-7)>.001)return false;
+        for(let i=0;i<9;i++)deathView(.1);
+        return mode==='results'&&document.querySelectorAll('.results .statline').length===3;
+
     }""")
+    wait("camera.position.z>24 && [...document.querySelectorAll('.statline')].every(e=>e.offsetHeight>15)")
     press('play')
     check("mode==='play' && !run.introTime")
     wait("run.p.ground")
@@ -169,6 +176,26 @@ with tempfile.TemporaryDirectory(dir='build') as tmp, sync_playwright() as pw:
           if(Math.abs(run.shots[0].duration-(.15+.05*rank))>.001)return false;
         }
       }
+      save.stats[0]=0;
+      // Send Jay's bolt towards an actual wall and check the returning
+      // shot, then test a grazing slope, an underside and an enemy hit.
+      change('LIGHTNING');run.shots=[];p.face=1;strike(p);
+      const bolt=run.shots[0];
+      bolt.x=14.5;bolt.y=7;
+      advanceShot(bolt,.1);
+      if(bolt.vx>=0||bolt.turns.length!==2||Math.abs(bolt.vx+40)>.001)return false;
+      bolt.x=0;bolt.y=1.8;bolt.vx=0;bolt.vy=-40;
+      advanceShot(bolt,.045);
+      if(bolt.vy<=0||bolt.vx>=0||Math.abs(Math.hypot(bolt.vx,bolt.vy)-40)>.01)return false;
+      bolt.x=-3;bolt.y=5;bolt.vx=0;bolt.vy=40;
+      advanceShot(bolt,.02);
+      if(bolt.vy>=0)return false;
+      bolt.x=0;bolt.y=7;bolt.vx=40;bolt.vy=0;
+      run.enemies=[body('ENEMY2',1,6,2),body('ENEMY2',1.7,6,2)];
+      advanceShot(bolt,.06);
+      if(!bolt.ended||run.enemies[0].hp!==1||run.enemies[1].hp!==2||advanceShot(bolt,.3))return false;
+      for(const a of run.enemies)a.figure.remove();
+      run.enemies=[];
       save.stats[0]=savedRank;
       change('EARTH');run.shots=[];p.spin=0;p.face=1;
       run.enemies=[-3,3,9].map(dx=>body('ENEMY1',p.x+dx,p.y,1));

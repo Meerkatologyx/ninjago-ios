@@ -43,7 +43,7 @@ else:build_linux()
 orient=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']
 info=dict(CFBundleIdentifier='org.meerkatologyx.finalbattle',CFBundlePackageType='APPL',
           CFBundleName='FinalBattle',CFBundleExecutable='FinalBattle',CFBundleDisplayName='Ninjago',
-          CFBundleVersion='6',CFBundleShortVersionString='1.0.5',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleVersion='7',CFBundleShortVersionString='1.0.6',CFBundleInfoDictionaryVersion='6.0',
           CFBundleDevelopmentRegion='en',CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,
           MinimumOSVersion='15.0',UIDeviceFamily=[1,2],UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=orient,UIRequiresFullScreen=True,UILaunchScreen={},
@@ -69,6 +69,10 @@ images.update('''left right attack jump goldenBell characterHUDPanel characterNa
 holsterBG scrollBarFull scrollOn scrollOff xpBar xpBarHoleFill earthLogo fireLogo iceLogo lightningLogo'''.split())
 images.update('sparklesAtlas newMedalAtlas upgradePip fullUpgradeBar iOs_attack iOs_jump iOs_left iOs_right skipIcon'.split())
 images.update('ninjagoTitleLogo loaderWheel4 loaderBgCircle blueSpeed blueDamage blueLife senseiWuStand characterUpgradeNinjas'.split())
+images.update('result'+str(i) for i in range(13))
+images.update('''topCorner_Upgrade topMiddle_Upgrade bottomCorner_Upgrade bottomMiddle_Upgrade
+footerBar_Center footerBar_Side xpBarBG textStripEnd textStripSlice
+buttonUp_TL buttonUp_TC buttonUp_TR buttonUp_ML buttonUp_MC buttonUp_MR buttonUp_BL buttonUp_BC buttonUp_BR'''.split())
 images.update('digit'+str(d) for d in range(10))
 images.update('name'+k for k in ('GRASS','FIRE','EARTH','LIGHTNING','ICE','SENSEI','GOLD'))
 images.update('level'+str(i+1) for i in range(6))

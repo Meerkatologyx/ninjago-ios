@@ -101,15 +101,36 @@ function pause(){
 }
 function finish(){
   mode='results';clearInput();persist();if(bgm?.paused)music('Battle_01');
-  const m=medal(selected),next=m>0&&selected<5;
-  const level=progress();
-  const result=(name,value)=>'<p>'+name+'<b>'+value+'</b></p>';
-  ui.innerHTML='<section class="results"><div class="greenBoard"><h2>'+actors.levels[selected].name+'</h2>'+
-    '<div class="row summary">'+imageTag('level'+(selected+1))+'<div><div class="row">'+level.level+xpBar()+(level.level+1)+'</div>'+
-    result('Enemies defeated',run.kills)+result('Elements collected',run.count)+result('Upgrade points earned',level.level-run.startLevel)+
-    (m>run.firstMedal?result(medalNames[m]+' medal',next&&!run.firstMedal?'Stage unlocked!':'✓'):'')+
-    '</div></div></div><div class="introRail row">'+icon('menu','Menu','backIcon')+icon('play','Replay','replayIcon')+
-    (next?icon('advance','Next','playIcon'):'')+'</div></section>';
+  const m=medal(selected),level=progress(),earned=m>run.firstMedal;
+  const next=m>0&&!run.firstMedal&&selected<5;
+  const label=i=>imageTag('result'+i);
+  const trim=side=>'<div class="trim '+side+'">'+['Corner','Middle','Middle','Corner'].map((part,i)=>
+    imageTag(side+part+'_Upgrade',i>=2?'flip':'')).join('')+'</div>';
+  const result=(i,value)=>'<div class="statline">'+label(i)+digits(value,'value')+'</div>';
+  const action=next?'advance':'spend';
+  const cta=next||level.points?'<div class="notice">'+(next?'':digits(level.points,'spare'))+label(next?3:4)+'</div>'+
+    '<button class="offer" data-action="'+action+'" aria-label="'+(next?'Play now':'Spend now')+'">'+
+    ['TL','TC','TR','ML','MC','MR','BL','BC','BR'].map(k=>imageTag('buttonUp_'+k)).join('')+
+    label(next?5:6)+'</button>':'';
+  ui.innerHTML='<section class="results"><div class="scoreboard">'+trim('top')+trim('bottom')+
+    '<h2 aria-label="'+actors.levels[selected].name+'">'+label(7+selected)+'</h2>'+
+    '<div class="scorecard">'+imageTag('level'+(selected+1))+'</div>'+
+    '<div class="totals"><div class="levelProgress">'+digits(level.level,'start')+
+    '<div><i style="width:'+100*level.xp/level.next+'%"></i></div>'+digits(level.level+1,'end')+'</div>'+
+    result(0,run.kills)+result(1,run.count)+result(2,level.level-run.startLevel)+'</div>'+cta+'</div>'+
+    '<div class="resultRail row">'+icon('menu','Menu','backIcon')+icon('play','Replay','replayIcon')+'</div></section>';
+  const card=ui.querySelector('.scorecard');
+  function stamp(){
+    if(!card.isConnected)return;
+    const medal=document.createElement('div');
+    medal.className='award';medal.innerHTML=imageTag(['','bronzeIcon','silverIcon','goldMedal'][m]);
+    card.append(medal);
+    if(earned){
+      medal.classList.add('stamp');sheetFX(medal,'newMedalAtlas');
+    }
+  }
+  if(earned)setTimeout(stamp,1500);
+  else if(m)stamp();
 }
 const pointers=new Map(),keys=new Set();
 function updateInput(){
@@ -170,7 +191,8 @@ function action(cmd){
     }
     case 'play':if(unlocked(selected))start(mode!=='results');break;
     case 'next':case 'prev':selected=(selected+(cmd==='next'?1:5))%6;choose();break;
-    case 'advance':if(selected<5&&unlocked(selected+1)){selected++;choose()}break;
+    case 'advance':if(selected<5&&unlocked(selected+1)){selected++;start()}break;
+    case 'spend':clearRun();mode='menu';music('Theme_02');upgrades();break;
     case 'locked':dialog('Stage locked','<p>Earn bronze in '+actors.levels[selected-1].name+' to unlock this stage.</p><p>'+save.kills[selected-1]+' / '+actors.levels[selected-1].targets[0]+' enemies defeated</p>',button('back','Back','backIcon'));break;
     case 'pause':pause();break;
     case 'resume':mode='play';document.querySelector('.overlay')?.remove();music('Battle_01');break;

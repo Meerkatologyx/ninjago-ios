@@ -33,7 +33,7 @@ function xp(n){
   const last=progress().level;
   save.xp+=n;
   if(progress().level>last){sfx('gui_level_up');toast('Level up!  +1 upgrade point')}
-  persist();
+  if(run)run.pendingSave=true;else persist();
 }
 const hitWhite=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide});
 function body(kind,x,y,hp){
@@ -132,6 +132,25 @@ function spawnEnemy(){
   const [slow,fast,delay,ramp]=d.rate;
   g.next=g.time+(g.special>0?1:slow+(fast-slow)*clamp((g.time-delay)/ramp,0,1));
 }
+// Warm the enemy atlas, instancing shader, hit flash and trail while the
+// loader is up. Keep these materials alive through replay in this arena.
+function prepareCombat(){
+  if(environment.ready)return;
+  environment.ready=true;
+  const a=body('ENEMY1',run.p.x,run.p.y,1);
+  a.attack=.15;a.move='attack_01';animate(a,.08);
+  scatter(a);displayDebris();
+  const flash=new T.Mesh(orbGeo,hitWhite);
+  flash.position.copy(a.figure.root.position);world.add(flash);
+  const old=camera.position.clone(),q=camera.quaternion.clone();
+  camera.position.set(a.x,a.y+1,12);camera.lookAt(a.x,a.y+1,0);
+  renderer.setScissor(0,0,2,2);renderer.setScissorTest(true);
+  renderer.render(scene,camera);
+  renderer.setScissorTest(false);
+  camera.position.copy(old);camera.quaternion.copy(q);
+  world.remove(flash);
+  run.effects.length=0;clearDebris();a.figure.remove();
+}
 function start(withIntro=true){
   clearRun();mode='play';pad.clear();wantsJump=queuedAttack=false;
   if(environment?.stageIndex!==selected)stageView(selected);else stageTime=0;
@@ -144,14 +163,16 @@ function start(withIntro=true){
     cx:x,cy:y+1,firstMedal:medal(selected),startXP:save.xp,startLevel:progress().level};
   save.stage=selected;persist();
   run.loadAt=performance.now();
-  if(withIntro)flyIn();else enterArena();
+  if(withIntro)flyIn();
+  else{prepareCombat();enterArena()}
 }
 function clearRun(){
   if(!run)return;
+  if(run.pendingSave)persist();
   stopIntro();
   for(let a of [run.p,...run.enemies])a.figure.remove();
   for(const item of run.items)removeItem(item);
-  for(const a of run.effects)world.remove(a.obj);
+  clearDebris();
   if(run.shield)world.remove(run.shield);
   fx.visible=false;
   run=null;
@@ -189,8 +210,9 @@ function hurts(a){
   const g=run,p=g.p;
   if(p.inv>0||g.special>0||mode!=='play')return;
   p.hp--;p.inv=1.65;p.stun=.2;p.vx=a?Math.sign(p.x-a.x)*9:0;p.vy=6;
-  g.shake=.27;burst(p.x,p.y+1,0xff6633);sfx('pl_take_hit');hud();
-  if(p.hp<=0){sfx('pl_die');finish()}
+  g.scroll=Math.max(0,g.scroll-1);hud();
+  if(p.hp<=0){sfx('pl_die');beginDeath();return}
+  g.shake=.27;burst(p.x,p.y+1,0xff6633);sfx('pl_take_hit');
 }
 function damage(a,amount,dir){
   if(a.hp<=0)return;
@@ -201,7 +223,7 @@ function damage(a,amount,dir){
   scatter(a);a.figure.remove();g.kills++;
   let before=medal(selected);
   save.kills[selected]++;save.best=Math.max(g.kills,save.best);
-  sfx('enemy_die_'+String(1+(g.kills%10)).padStart(2,'0'));xp({ENEMY1:1,ENEMY2:2,ENEMY3:3,BOSS1:10,BOSS2:20}[a.kind]);hud();
+  sfx('enemy_die_'+String(1+(g.kills%10)).padStart(2,'0'));xp({ENEMY1:1,ENEMY2:2,ENEMY3:3,BOSS1:10,BOSS2:20}[a.kind]);g.refreshHUD=true;
   let now=medal(selected);
   if(now>before){medalFX(now);toast(now===1&&selected<5?'Stage unlocked!':medalNames[now]+' medal!',2.4);sfx('level_up')}
 }
@@ -275,8 +297,8 @@ function tick(dt){
   wantsJump=false;
   physics(p,dir*(7+save.stats[2]),dt,true);
   if(p.y<g.stage.fall){
-    hurts(null);[p.x,p.y]=g.stage.PlayerRespawn[0];p.vy=p.vx=0;p.jumps=0;
-    if(mode!=='play')return;
+    hurts(null);if(mode!=='play')return;
+    [p.x,p.y]=g.stage.PlayerRespawn[0];p.vy=p.vx=0;p.jumps=0;
   }
   if((pad.has('attack')||queuedAttack)&&p.spin<=0&&p.cool<=0&&p.stun<=0){strike(p);queuedAttack=false}
   for(const item of g.items)floatItem(item);
@@ -299,20 +321,14 @@ function tick(dt){
   g.shots=g.shots.filter(b=>advanceShot(b,dt));
   g.enemies=g.enemies.filter(a=>a.hp>0);
   for(const a of g.enemies){enemy(a,dt);if(mode!=='play')return}
-  g.effects=g.effects.filter(e=>{
-    e.ttl-=dt;
-    if(e.ttl<=0){world.remove(e.obj);return false}
-    e.obj.position.x+=e.dx*dt;e.obj.position.y+=e.dy*dt;
-    e.dy-=21*dt;e.obj.rotation.x+=dt*9;e.obj.rotation.z+=dt*6;
-    e.obj.position.z+=e.dz*dt;
-    e.obj.scale.copy(e.size).multiplyScalar(Math.min(1,e.ttl/e.life*2));
-    return true;
-  });
+  stepDebris(dt);
   g.shake=Math.max(0,g.shake-dt);
 }
 function view(dt,alpha=1){
-  moveStage(dt);
+  moveStage(dt);displayDebris();
   const g=run,p=g.p;
+  if(g.pendingSave){g.pendingSave=false;persist()}
+  if(g.refreshHUD){g.refreshHUD=false;hud()}
   animate(p,dt,alpha);
   for(const e of g.enemies){
     const visible=Math.abs(e.x-p.x)<camera.aspect*7+5&&Math.abs(e.y-p.y)<12;
@@ -342,18 +358,64 @@ function view(dt,alpha=1){
   camera.lookAt(focus);
   renderer.render(scene,camera);
 }
+// Character.Start sets 0.1x for two real seconds. EndLevel schedules
+// results after one scaled second, then retargets the respawn point.
+function beginDeath(){
+  const g=run,p=g.p;
+  clearInput();mode='dying';g.death=0;
+  g.deathCamera=camera.position.clone();
+  g.deathTarget=new T.Vector3(p.x,p.y+1,0);
+  p.attack=p.spin=0;g.shake=0;
+  scatter(p);
+  p.figure.root.visible=false;
+  if(p.figure.ribbon)p.figure.ribbon.visible=false;
+  if(g.shield)g.shield.visible=false;
+  document.getElementById('hud').classList.add('inactive');
+  persist();
+}
+function deathView(real){
+  const g=run,p=g.p;
+  const slow=Math.min(real,Math.max(0,2-g.death));
+  const dt=real-.9*slow;
+  g.death+=real;g.time+=dt;
+  stepDebris(dt);moveStage(dt);
+  for(const a of g.enemies){
+    if(a.hp<=0)continue;
+    if(a.flash>0)a.flash-=dt;
+    physics(a,a.attack>0?0:a.vx,dt,false);
+    animate(a,dt);
+  }
+  for(const item of g.items)floatItem(item);
+  for(const shot of g.shots)shot.age+=dt;
+  g.shots=g.shots.filter(b=>b.age<b.duration+b.delay);
+  const t=Math.min(1,g.death/.28),f=t*(2-t);
+  camera.position.copy(g.deathCamera);
+  camera.position.x+=(p.x-camera.position.x)*f;
+  camera.position.y+=(p.y+1.25-camera.position.y)*f;
+  camera.position.z+=(7-camera.position.z)*f;
+  if(g.death>=2.8&&mode==='dying')finish();
+  if(g.death>=2.8){
+    const u=1-Math.exp(-(g.death-2.8)*13);
+    const [x,y]=g.stage.PlayerRespawn[0];
+    camera.position.lerp(new T.Vector3(x,y,25),u);
+    camera.lookAt(p.x+(x-p.x)*u,p.y+1+(y-p.y-1)*u,0);
+  }else camera.lookAt(g.deathTarget);
+  displayDebris();drawEffects(dt);renderer.render(scene,camera);
+}
 let lastFrame=0,acc=0;
 function frame(now){
   const elapsed=(now-lastFrame)*.001;lastFrame=now;
   const dt=Math.min(.1,elapsed);
   if(mode==='gallery'&&!document.hidden)galleryView(dt);
   if(mode==='intro'&&!document.hidden){introView(Math.min(.5,elapsed));acc=0}
+  if(!document.hidden&&(mode==='dying'||(mode==='results'&&run?.death&&run.death<3.65)))deathView(dt);
   if(mode==='play'&&!document.hidden){
     if(run.time>1&&!save.lowResolution)adaptResolution(elapsed);
     const step=run.special>0&&run.p.spin>0?dt*.2:dt;
     acc+=step;
     while(acc>=1/60&&mode==='play'){tick(1/60);acc-=1/60}
-    view(step,acc*60);
+    if(mode==='play')view(step,acc*60);
+    else if(mode==='dying')deathView(0);
   }else acc=0;
   requestAnimationFrame(frame);
 }
